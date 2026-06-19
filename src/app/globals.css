@@ -1,0 +1,130 @@
+@import "tailwindcss";
+
+/* ── Print rules ─────────────────────────────────────────────────── */
+.print-only { display: none; }
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+  body, html { background: white !important; }
+  .no-print, .no-print * { display: none !important; }
+  .print-only { display: block !important; }
+
+  .print-page {
+    position: relative;
+    width: 100%;
+    background: white;
+    border: none !important;
+    page-break-after: always;
+    break-after: page;
+  }
+  .print-page:last-child {
+    page-break-after: auto;
+    break-after: auto;
+  }
+  /* Hide field decorations during print */
+  .print-page .field-badge,
+  .print-page .resize-handle,
+  .print-page .field-delete { display: none !important; }
+  .print-page .field-outline { outline: none !important; box-shadow: none !important; border-color: rgba(0,0,0,0.4) !important; }
+}
+
+/* ── Report-card print mode (single-card download) ───────────────── */
+@media print {
+  body.printing-report * { visibility: hidden; }
+  body.printing-report .report-print-area,
+  body.printing-report .report-print-area * { visibility: visible; }
+  body.printing-report .report-print-area {
+    position: absolute !important;
+    top: 0; left: 0; right: 0;
+    width: 100% !important;
+    padding: 12mm !important;
+    background: white;
+  }
+  body.printing-report .report-print-area .no-print,
+  body.printing-report .report-print-area .no-print * { display: none !important; visibility: hidden !important; }
+}
+
+:root {
+  --primary: #4F46E5;
+  --primary-dark: #3730A3;
+  --secondary: #7C3AED;
+  --accent: #F59E0B;
+  --success: #10B981;
+  --danger: #EF4444;
+  --bg: #F8FAFC;
+  --card: #FFFFFF;
+  --text: #1E293B;
+  --muted: #64748B;
+  --border: #E2E8F0;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  background-color: var(--bg);
+  color: var(--text);
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.gradient-primary { background: linear-gradient(135deg, #4F46E5 0%, #7C3AED 100%); }
+.gradient-accent { background: linear-gradient(135deg, #F59E0B 0%, #EF4444 100%); }
+
+.card {
+  background: white;
+  border-radius: 16px;
+  border: 1px solid var(--border);
+  box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+}
+
+.btn-primary {
+  background: linear-gradient(135deg, #4F46E5 0%, #7C3AED 100%);
+  color: white; border-radius: 10px; padding: 10px 20px;
+  font-weight: 600; transition: all 0.2s; border: none; cursor: pointer;
+}
+.btn-primary:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 15px rgba(79,70,229,0.4);
+}
+
+.input-field {
+  width: 100%; padding: 12px 16px;
+  border: 1.5px solid var(--border); border-radius: 10px;
+  font-size: 15px; transition: all 0.2s; background: white; outline: none;
+}
+.input-field:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(79,70,229,0.1);
+}
+
+.sidebar-item {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 14px; border-radius: 10px; font-weight: 500;
+  transition: all 0.2s; color: var(--muted); cursor: pointer; text-decoration: none;
+}
+.sidebar-item:hover, .sidebar-item.active {
+  background: linear-gradient(135deg,rgba(79,70,229,.1) 0%,rgba(124,58,237,.1) 100%);
+  color: var(--primary);
+}
+.sidebar-item.active { font-weight: 600; }
+
+.badge { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 20px; font-size: 12px; font-weight: 600; }
+.badge-blue { background: #EEF2FF; color: #4F46E5; }
+.badge-green { background: #ECFDF5; color: #10B981; }
+.badge-yellow { background: #FFFBEB; color: #D97706; }
+.badge-red { background: #FEF2F2; color: #EF4444; }
+.badge-purple { background: #F5F3FF; color: #7C3AED; }
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.fade-in { animation: fadeIn 0.3s ease-out; }
+
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: #F1F5F9; }
+::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: #94A3B8; }

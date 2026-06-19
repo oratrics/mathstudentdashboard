@@ -1,0 +1,505 @@
+'use client'
+
+import { useState, useEffect, useRef } from 'react'
+import {
+  BookOpen, Clock, Star, CheckCircle2, XCircle, Share2, RotateCcw,
+  Loader2, Trophy, Download, Award, Target, Zap, AlertTriangle,
+} from 'lucide-react'
+import toast from 'react-hot-toast'
+import VisualQuestion from './VisualQuestion'
+import { IQuestion } from '@/models/Worksheet'
+
+interface Worksheet {
+  _id: string
+  title: string
+  description?: string
+  grade: string
+  subject: string
+  topic?: string
+  difficulty: string
+  questions: IQuestion[]
+  totalPoints: number
+  estimatedTime?: number
+}
+
+interface Result {
+  studentName: string
+  totalScore: number
+  maxScore: number
+  percentage: number
+  answers: { questionId: string; answer: string; isCorrect: boolean; pointsEarned: number }[]
+  worksheet: { title: string; grade: string; questions: IQuestion[] }
+}
+
+const diffEmoji = { easy: '🌟', medium: '🔥', hard: '💎' } as const
+const gradeLabel = (g: string) => {
+  if (g === 'preschool') return 'Pre-School'
+  if (g === 'kg1') return 'KG 1'
+  if (g === 'kg2') return 'KG 2'
+  return `Grade ${g}`
+}
+
+function getGradeInfo(pct: number) {
+  if (pct >= 90) return { label: 'Outstanding! 🏆', grade: 'A+', color: '#F59E0B', bg: 'from-amber-50 to-yellow-50', border: 'border-amber-200', emoji: '🏆' }
+  if (pct >= 85) return { label: 'Excellent! 🌟', grade: 'A', color: '#10B981', bg: 'from-green-50 to-emerald-50', border: 'border-green-200', emoji: '🌟' }
+  if (pct >= 75) return { label: 'Great Job! 👏', grade: 'B+', color: '#3B82F6', bg: 'from-blue-50 to-indigo-50', border: 'border-blue-200', emoji: '👏' }
+  if (pct >= 60) return { label: 'Good Work! 👍', grade: 'B', color: '#6366F1', bg: 'from-indigo-50 to-purple-50', border: 'border-indigo-200', emoji: '👍' }
+  if (pct >= 50) return { label: 'Keep Going! 💪', grade: 'C', color: '#8B5CF6', bg: 'from-purple-50 to-pink-50', border: 'border-purple-200', emoji: '💪' }
+  return { label: 'Keep Practicing! 📚', grade: 'D', color: '#EF4444', bg: 'from-red-50 to-pink-50', border: 'border-red-200', emoji: '📚' }
+}
+
+// Confetti burst using canvas-confetti
+async function launchConfetti() {
+  const confetti = (await import('canvas-confetti')).default
+  const count = 200
+  const defaults = { origin: { y: 0.7 } }
+  function fire(particleRatio: number, opts: Record<string, unknown>) {
+    confetti({ ...defaults, ...opts, particleCount: Math.floor(count * particleRatio) })
+  }
+  fire(0.25, { spread: 26, startVelocity: 55 })
+  fire(0.2, { spread: 60 })
+  fire(0.35, { spread: 100, decay: 0.91, scalar: 0.8 })
+  fire(0.1, { spread: 120, startVelocity: 25, decay: 0.92, scalar: 1.2 })
+  fire(0.1, { spread: 120, startVelocity: 45 })
+}
+
+export default function PublicWorksheetSolver({ worksheet }: { worksheet: Worksheet }) {
+  const [phase, setPhase] = useState<'enter' | 'solving' | 'result'>('enter')
+  const [studentName, setStudentName] = useState('')
+  // Honeypot — invisible to humans, bots will fill it.
+  const [hp, setHp] = useState('')
+  const [answers, setAnswers] = useState<Record<string, string>>({})
+  const [submitting, setSubmitting] = useState(false)
+  const [result, setResult] = useState<Result | null>(null)
+  const [startTime] = useState(Date.now())
+  const [elapsed, setElapsed] = useState(0)
+  const [showReview, setShowReview] = useState(false)
+  const [celebrated, setCelebrated] = useState(false)
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
+
+  useEffect(() => {
+    if (phase === 'solving') {
+      timerRef.current = setInterval(() => setElapsed(e => e + 1), 1000)
+    }
+    return () => { if (timerRef.current) clearInterval(timerRef.current) }
+  }, [phase])
+
+  // Trigger confetti when result arrives with 85%+
+  useEffect(() => {
+    if (result && result.percentage >= 85 && !celebrated) {
+      setCelebrated(true)
+      setTimeout(() => launchConfetti(), 300)
+      setTimeout(() => launchConfetti(), 1200)
+      setTimeout(() => launchConfetti(), 2200)
+    }
+  }, [result, celebrated])
+
+  function formatTime(s: number) {
+    const m = Math.floor(s / 60)
+    const sec = s % 60
+    return `${m}:${sec.toString().padStart(2, '0')}`
+  }
+
+  async function handleSubmit() {
+    // ── Enforce all questions answered ──
+    const missing = worksheet.questions.filter(q => !answers[q.id])
+    if (missing.length > 0) {
+      const idx = worksheet.questions.findIndex(q => q.id === missing[0].id) + 1
+      const total = worksheet.questions.length
+      const remaining = missing.length
+      toast.custom(t => (
+        <div className={`flex items-start gap-3 max-w-md w-full p-4 rounded-2xl shadow-xl border-2 border-amber-200 bg-gradient-to-br from-amber-50 to-orange-50 ${t.visible ? 'animate-in fade-in slide-in-from-top-2' : ''}`}>
+          <div className="w-9 h-9 rounded-xl bg-amber-500 flex items-center justify-center flex-shrink-0 shadow">
+            <AlertTriangle className="w-5 h-5 text-white" />
+          </div>
+          <div className="flex-1 min-w-0">
+            <h3 className="font-bold text-amber-900 text-sm">Hold on — finish first ✋</h3>
+            <p className="text-xs text-amber-800 mt-0.5 leading-relaxed">
+              {remaining === 1
+                ? <>You still need to answer <strong>question {idx}</strong> before submitting.</>
+                : <><strong>{remaining}</strong> of {total} questions are still empty. Start with <strong>question {idx}</strong>.</>}
+            </p>
+          </div>
+          <button onClick={() => toast.dismiss(t.id)}
+            className="text-amber-700 hover:text-amber-900 text-lg leading-none flex-shrink-0">×</button>
+        </div>
+      ), { duration: 4500, position: 'top-center' })
+      return
+    }
+
+    setSubmitting(true)
+    if (timerRef.current) clearInterval(timerRef.current)
+
+    const payload = worksheet.questions.map((q: IQuestion) => ({
+      questionId: q.id,
+      answer: answers[q.id] || '',
+    }))
+
+    try {
+      const res = await fetch('/api/public/submit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          worksheetId: worksheet._id,
+          studentName,
+          answers: payload,
+          timeTaken: Math.round((Date.now() - startTime) / 1000),
+          _hp: hp,
+        }),
+      })
+      const data = await res.json()
+      if (res.ok) {
+        setResult(data.result)
+        setPhase('result')
+        window.scrollTo({ top: 0, behavior: 'smooth' })
+      } else {
+        toast.error(data.error || 'Could not submit — please try again.', { duration: 4500 })
+      }
+    } catch {
+      toast.error('Network issue — please check your connection.', { duration: 4500 })
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const answered = Object.values(answers).filter(Boolean).length
+
+  // ── PHASE 1: Name Entry ──
+  if (phase === 'enter') {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-6" style={{ background: 'linear-gradient(135deg, #667eea22 0%, #764ba222 100%)' }}>
+        <div className="w-full max-w-md">
+          <div className="card p-8 text-center mb-6">
+            <div className="w-16 h-16 rounded-2xl gradient-primary flex items-center justify-center mx-auto mb-4">
+              <BookOpen className="w-8 h-8 text-white" />
+            </div>
+            <h1 className="text-2xl font-extrabold text-gray-900 mb-1">{worksheet.title}</h1>
+            <p className="text-gray-500 text-sm mb-4">
+              {gradeLabel(worksheet.grade)} • {worksheet.subject}
+              {worksheet.topic ? ` • ${worksheet.topic}` : ''}
+            </p>
+            <div className="flex items-center justify-center gap-4 text-sm flex-wrap">
+              <span className="badge badge-blue">{worksheet.questions.length} Questions</span>
+              <span className="badge badge-purple">
+                {diffEmoji[worksheet.difficulty as keyof typeof diffEmoji]} {worksheet.difficulty}
+              </span>
+              {worksheet.estimatedTime && (
+                <span className="flex items-center gap-1 text-gray-500">
+                  <Clock className="w-3.5 h-3.5" /> ~{worksheet.estimatedTime} mins
+                </span>
+              )}
+            </div>
+            {worksheet.description && (
+              <p className="text-gray-400 text-sm mt-4 bg-gray-50 rounded-xl p-3">{worksheet.description}</p>
+            )}
+          </div>
+
+          <div className="card p-6">
+            <h2 className="font-bold text-gray-900 mb-4 text-center">Enter your name to begin 🎯</h2>
+            <input
+              type="text"
+              className="input-field text-center text-base font-semibold mb-4"
+              placeholder="Your name *"
+              value={studentName}
+              onChange={e => setStudentName(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Enter' && studentName.trim()) setPhase('solving') }}
+              autoFocus
+            />
+            {/* Honeypot — bots fill, humans never see */}
+            <input
+              type="text" tabIndex={-1} autoComplete="off" aria-hidden="true"
+              name="company" value={hp} onChange={e => setHp(e.target.value)}
+              style={{ position: 'absolute', left: '-10000px', width: 1, height: 1, opacity: 0 }}
+            />
+            <button
+              onClick={() => setPhase('solving')}
+              disabled={!studentName.trim()}
+              className="btn-primary w-full py-3.5 text-base flex items-center justify-center gap-2 disabled:opacity-50"
+            >
+              Start Worksheet 🚀
+            </button>
+            <p className="text-[11px] text-gray-400 text-center mt-3">
+              Your name will be shared with your teacher.
+            </p>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  // ── PHASE 2: Solving ──
+  if (phase === 'solving') {
+    return (
+      <div className="min-h-screen bg-gray-50">
+        <div className="sticky top-0 z-40 bg-white border-b border-gray-100 shadow-sm">
+          <div className="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className="w-8 h-8 rounded-lg gradient-primary flex items-center justify-center">
+                <BookOpen className="w-4 h-4 text-white" />
+              </div>
+              <div>
+                <div className="font-bold text-gray-900 text-sm leading-tight">{worksheet.title}</div>
+                <div className="text-xs text-gray-400">Hello, {studentName}! 👋</div>
+              </div>
+            </div>
+            <div className="flex items-center gap-4">
+              <div className="flex items-center gap-1.5 text-sm text-gray-500">
+                <Clock className="w-4 h-4" />
+                <span className="font-mono font-semibold">{formatTime(elapsed)}</span>
+              </div>
+              <div className="text-sm font-semibold text-gray-700">
+                <span className="text-indigo-600">{answered}</span>/{worksheet.questions.length}
+              </div>
+            </div>
+          </div>
+          <div className="h-1.5 bg-gray-100">
+            <div
+              className="h-full gradient-primary transition-all duration-300"
+              style={{ width: `${(answered / worksheet.questions.length) * 100}%` }}
+            />
+          </div>
+        </div>
+
+        <div className="max-w-3xl mx-auto px-4 py-6 space-y-5">
+          {worksheet.questions.map((q: IQuestion, i: number) => (
+            <VisualQuestion
+              key={q.id}
+              question={q}
+              index={i}
+              answer={answers[q.id] || ''}
+              onChange={val => setAnswers(prev => ({ ...prev, [q.id]: val }))}
+              submitted={false}
+              showResult={false}
+            />
+          ))}
+
+          <div className="card p-6 text-center">
+            <p className="text-gray-500 text-sm mb-4">
+              {answered < worksheet.questions.length
+                ? `${worksheet.questions.length - answered} questions remaining`
+                : '✅ All questions answered! Ready to submit?'}
+            </p>
+            <button
+              onClick={handleSubmit}
+              disabled={submitting}
+              className="btn-primary text-base px-10 py-3.5 flex items-center justify-center gap-2 mx-auto"
+            >
+              {submitting ? <Loader2 className="w-5 h-5 animate-spin" /> : '🎯'}
+              {submitting ? 'Submitting...' : 'Submit Worksheet'}
+            </button>
+            {answered < worksheet.questions.length && (
+              <p className="text-xs text-gray-400 mt-2">You can submit with unanswered questions</p>
+            )}
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  // ── PHASE 3: Result + Report Card ──
+  if (phase === 'result' && result) {
+    const pct = result.percentage
+    const info = getGradeInfo(pct)
+    const correct = result.answers.filter(a => a.isCorrect).length
+    const wrong = result.answers.filter(a => !a.isCorrect).length
+    const isExcellent = pct >= 85
+    const today = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'long', year: 'numeric' })
+
+    const handleDownload = () => {
+      document.body.classList.add('printing-report')
+      setTimeout(() => {
+        window.print()
+        setTimeout(() => document.body.classList.remove('printing-report'), 200)
+      }, 50)
+    }
+
+    return (
+      <div className="min-h-screen bg-gray-50 py-8 px-4">
+        <div className="max-w-2xl mx-auto space-y-5 report-print-area">
+
+          {/* ── Celebration Banner (85%+) ── */}
+          {isExcellent && (
+            <div className="card p-5 text-center bg-gradient-to-r from-yellow-400 to-amber-500 border-0 text-white overflow-hidden relative">
+              <div className="text-4xl mb-2 animate-bounce">🎉</div>
+              <h2 className="text-xl font-extrabold mb-1">Congratulations, {result.studentName}!</h2>
+              <p className="text-yellow-100 text-sm">
+                You scored <strong>{pct}%</strong> — that&apos;s an amazing achievement! You&apos;re a Math Star! ⭐
+              </p>
+              <div className="flex justify-center gap-2 mt-3 flex-wrap text-lg">
+                {'🌟 🏆 🎊 🥇 🎯'.split(' ').map((e, i) => (
+                  <span key={i} className="animate-bounce" style={{ animationDelay: `${i * 0.1}s` }}>{e}</span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* ── Report Card ── */}
+          <div id="report-card" className={`card overflow-hidden border-2 ${info.border}`}>
+            {/* Header */}
+            <div className={`bg-gradient-to-r ${info.bg} p-6 text-center border-b ${info.border}`}>
+              <div className="flex items-center justify-center gap-2 mb-1">
+                <Award className="w-5 h-5" style={{ color: info.color }} />
+                <span className="text-xs font-bold uppercase tracking-widest" style={{ color: info.color }}>
+                  Oratrics Work Sheet — Report Card
+                </span>
+              </div>
+              <div className="text-5xl mb-2">{info.emoji}</div>
+              <h1 className="text-2xl font-extrabold text-gray-900">{info.label}</h1>
+              <p className="text-gray-500 text-sm mt-1">{result.studentName}</p>
+              <p className="text-xs text-gray-400">{today}</p>
+            </div>
+
+            {/* Score ring */}
+            <div className="p-6 text-center border-b border-gray-100">
+              <div className="relative inline-flex items-center justify-center">
+                <svg className="w-36 h-36 -rotate-90" viewBox="0 0 120 120">
+                  <circle cx="60" cy="60" r="50" fill="none" stroke="#f3f4f6" strokeWidth="10" />
+                  <circle cx="60" cy="60" r="50" fill="none" stroke={info.color} strokeWidth="10"
+                    strokeDasharray={`${2 * Math.PI * 50}`}
+                    strokeDashoffset={`${2 * Math.PI * 50 * (1 - pct / 100)}`}
+                    strokeLinecap="round"
+                    style={{ transition: 'stroke-dashoffset 1.5s ease' }} />
+                </svg>
+                <div className="absolute text-center">
+                  <div className="text-3xl font-extrabold text-gray-900">{pct}%</div>
+                  <div className="text-xs text-gray-500">{result.totalScore}/{result.maxScore} pts</div>
+                </div>
+              </div>
+
+              {/* Grade badge */}
+              <div className="mt-3 inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-sm font-bold text-white"
+                style={{ backgroundColor: info.color }}>
+                <Trophy className="w-4 h-4" /> Grade {info.grade}
+              </div>
+            </div>
+
+            {/* Stats row */}
+            <div className="grid grid-cols-3 divide-x divide-gray-100">
+              <div className="p-4 text-center">
+                <CheckCircle2 className="w-5 h-5 text-green-500 mx-auto mb-1" />
+                <div className="text-2xl font-bold text-green-600">{correct}</div>
+                <div className="text-xs text-gray-500">Correct</div>
+              </div>
+              <div className="p-4 text-center">
+                <XCircle className="w-5 h-5 text-red-400 mx-auto mb-1" />
+                <div className="text-2xl font-bold text-red-500">{wrong}</div>
+                <div className="text-xs text-gray-500">Wrong</div>
+              </div>
+              <div className="p-4 text-center">
+                <Clock className="w-5 h-5 text-indigo-400 mx-auto mb-1" />
+                <div className="text-2xl font-bold text-indigo-600">{formatTime(elapsed)}</div>
+                <div className="text-xs text-gray-500">Time</div>
+              </div>
+            </div>
+
+            {/* Worksheet info */}
+            <div className="px-6 py-4 bg-gray-50 border-t border-gray-100">
+              <div className="grid grid-cols-2 gap-2 text-sm">
+                <div><span className="text-gray-400">Worksheet:</span> <strong className="text-gray-700">{result.worksheet.title}</strong></div>
+                <div><span className="text-gray-400">Grade:</span> <strong className="text-gray-700">{gradeLabel(result.worksheet.grade)}</strong></div>
+                <div><span className="text-gray-400">Questions:</span> <strong className="text-gray-700">{worksheet.questions.length}</strong></div>
+                <div><span className="text-gray-400">Subject:</span> <strong className="text-gray-700">{worksheet.subject}</strong></div>
+              </div>
+            </div>
+
+            {/* Progress per question */}
+            <div className="px-6 py-4 border-t border-gray-100">
+              <p className="text-xs font-bold text-gray-500 uppercase tracking-wide mb-3">Question Breakdown</p>
+              <div className="flex gap-1.5 flex-wrap">
+                {result.answers.map((a, i) => (
+                  <div key={i} title={`Q${i + 1}: ${a.isCorrect ? 'Correct' : 'Wrong'}`}
+                    className={`w-8 h-8 rounded-lg flex items-center justify-center text-xs font-bold text-white transition-transform hover:scale-110 cursor-default ${
+                      a.isCorrect ? 'bg-green-500' : a.answer ? 'bg-red-400' : 'bg-gray-200'
+                    }`}>
+                    {i + 1}
+                  </div>
+                ))}
+              </div>
+              <div className="flex gap-4 mt-3 text-xs text-gray-400">
+                <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-green-500 inline-block" /> Correct</span>
+                <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-red-400 inline-block" /> Wrong</span>
+                <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-gray-200 inline-block" /> Skipped</span>
+              </div>
+            </div>
+
+            {/* Motivational message */}
+            <div className="px-6 py-4 border-t border-gray-100 text-center">
+              <p className="text-sm text-gray-600 italic">
+                {pct >= 85 ? `"Fantastic work, ${result.studentName}! You've mastered this topic. Keep shining! ⭐"` :
+                 pct >= 60 ? `"Good effort, ${result.studentName}! A little more practice and you'll ace it! 💪"` :
+                 `"Don't give up, ${result.studentName}! Every attempt makes you stronger. Try again! 🌟"`}
+              </p>
+            </div>
+          </div>
+
+          {/* Answer Review toggle */}
+          <div className="card overflow-hidden">
+            <button
+              onClick={() => setShowReview(r => !r)}
+              className="w-full p-4 flex items-center justify-between font-bold text-gray-900 hover:bg-gray-50 transition-colors"
+            >
+              <span className="flex items-center gap-2">
+                <Target className="w-4 h-4 text-indigo-500" /> Answer Review
+              </span>
+              <span className="text-xs text-gray-400">{showReview ? 'Hide' : 'Show'}</span>
+            </button>
+            {showReview && (
+              <div className="border-t border-gray-100 divide-y divide-gray-50">
+                {result.worksheet.questions.map((q: IQuestion, i: number) => {
+                  const ans = result.answers.find(a => a.questionId === q.id)
+                  return (
+                    <div key={q.id} className="p-4">
+                      <VisualQuestion
+                        question={q}
+                        index={i}
+                        answer={ans?.answer || ''}
+                        onChange={() => {}}
+                        submitted={true}
+                        showResult={true}
+                      />
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Action buttons */}
+          <div className="grid grid-cols-3 gap-2 no-print">
+            <button
+              onClick={() => { setAnswers({}); setPhase('enter'); setResult(null); setCelebrated(false) }}
+              className="flex items-center justify-center gap-1.5 py-3 border-2 border-gray-200 rounded-xl font-semibold text-gray-700 hover:border-indigo-300 transition-colors text-sm"
+            >
+              <RotateCcw className="w-4 h-4" /> Try Again
+            </button>
+            <button
+              onClick={handleDownload}
+              className="flex items-center justify-center gap-1.5 py-3 border-2 border-indigo-200 bg-indigo-50 rounded-xl font-semibold text-indigo-700 hover:bg-indigo-100 transition-colors text-sm"
+            >
+              <Download className="w-4 h-4" /> Download
+            </button>
+            <button
+              onClick={() => {
+                navigator.clipboard.writeText(window.location.href)
+                  .then(() => toast.success('Link copied — share with friends! 🎯', { duration: 2500 }))
+              }}
+              className="btn-primary flex items-center justify-center gap-1.5 py-3 text-sm"
+            >
+              <Share2 className="w-4 h-4" /> Share
+            </button>
+          </div>
+
+          {isExcellent && (
+            <div className="card p-4 text-center bg-gradient-to-r from-indigo-50 to-purple-50 border border-indigo-200">
+              <Zap className="w-5 h-5 text-indigo-500 mx-auto mb-2" />
+              <p className="text-sm font-semibold text-indigo-700">🎖️ You earned the <strong>Math Star</strong> badge for scoring 85%+!</p>
+              <p className="text-xs text-indigo-400 mt-1">Share your report card with your teacher</p>
+            </div>
+          )}
+        </div>
+      </div>
+    )
+  }
+
+  return null
+}
