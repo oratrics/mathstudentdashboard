@@ -1,22 +1,17 @@
 import { notFound, redirect } from 'next/navigation'
 import Link from 'next/link'
 import { ChevronLeft } from 'lucide-react'
-import { connectDB } from '@/lib/mongodb'
 import { getAuthUser } from '@/lib/auth'
-import SpeechAssignment from '@/models/SpeechAssignment'
+import { serverFetch } from '@/lib/serverApi'
 import SpeechAssignmentEditor from '@/components/speech/SpeechAssignmentEditor'
-import { isValidObjectId } from '@/lib/security'
 
 export default async function EditSpeechAssignmentPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await getAuthUser()
   if (!user) redirect('/login')
   const { id } = await params
-  if (!isValidObjectId(id)) notFound()
-  await connectDB()
-  const a = await SpeechAssignment.findById(id).lean() as Record<string, unknown> | null
-  if (!a) notFound()
-  if (user.role === 'creator' && String(a.creatorId) !== user.userId) redirect('/creator/speech')
-  const data = JSON.parse(JSON.stringify(a))
+  const result = await serverFetch<{ assignment: Record<string, unknown> | null }>(`/api/speech-assignments/${id}`).catch(() => null)
+  if (!result?.assignment) notFound()
+  const data = result.assignment
   return (
     <div className="fade-in">
       <div className="mb-6">
@@ -30,7 +25,7 @@ export default async function EditSpeechAssignmentPage({ params }: { params: Pro
           </p>
         )}
       </div>
-      <SpeechAssignmentEditor initialData={data} />
+      <SpeechAssignmentEditor initialData={data as unknown as Parameters<typeof SpeechAssignmentEditor>[0]['initialData']} />
     </div>
   )
 }

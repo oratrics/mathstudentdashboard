@@ -1,20 +1,15 @@
 import { notFound } from 'next/navigation'
-import { connectDB } from '@/lib/mongodb'
-import Worksheet from '@/models/Worksheet'
 import PublicWorksheetSolver from '@/components/solver/PublicWorksheetSolver'
 import ImageOverlaySolver from '@/components/solver/ImageOverlaySolver'
 
-// Fetch directly from DB — no HTTP call, works on any deployment
+const API = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000').replace(/\/$/, '')
+
 async function getWorksheet(code: string) {
   try {
-    await connectDB()
-    const worksheet = await Worksheet.findOne({
-      shareCode: code,
-      shareEnabled: true,
-      status: 'published',
-    }).lean()
-    if (!worksheet) return null
-    return JSON.parse(JSON.stringify(worksheet))
+    const res = await fetch(`${API}/api/public/worksheet/${code}`, { cache: 'no-store' })
+    if (!res.ok) return null
+    const data = await res.json()
+    return data.worksheet || null
   } catch {
     return null
   }

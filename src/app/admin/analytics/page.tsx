@@ -1,25 +1,24 @@
-import { connectDB } from '@/lib/mongodb'
-import User from '@/models/User'
-import Worksheet from '@/models/Worksheet'
-import Submission from '@/models/Submission'
+import { serverFetch } from '@/lib/serverApi'
+
+interface AnalyticsStats {
+  creators: number; teachers: number; totalWorksheets: number
+  pending: number; published: number; submissions: number
+  uniqueStudents: number; avgScore: number
+  scoreDistribution: { excellent: number; good: number; average: number; below: number; critical: number }
+}
 
 export default async function AdminAnalyticsPage() {
-  await connectDB()
+  const { stats } = await serverFetch<{ stats: AnalyticsStats }>('/api/analytics')
 
-  const [creators, teachers, totalWorksheets, pending, published, submissions] = await Promise.all([
-    User.countDocuments({ role: 'creator', isActive: true }),
-    User.countDocuments({ role: 'teacher', isActive: true }),
-    Worksheet.countDocuments({}),
-    Worksheet.countDocuments({ status: 'pending_review' }),
-    Worksheet.countDocuments({ status: 'published' }),
-    Submission.find().sort({ submittedAt: -1 }).limit(500),
-  ])
-
-  const totalSubmissions = submissions.length
-  const uniqueStudents = new Set(submissions.map(s => s.studentEmail)).size
-  const avgScore = totalSubmissions
-    ? Math.round(submissions.reduce((s, x) => s + x.percentage, 0) / totalSubmissions)
-    : 0
+  const creators = stats.creators
+  const teachers = stats.teachers
+  const totalWorksheets = stats.totalWorksheets
+  const pending = stats.pending
+  const published = stats.published
+  const totalSubmissions = stats.submissions
+  const uniqueStudents = stats.uniqueStudents
+  const avgScore = stats.avgScore
+  const dist = stats.scoreDistribution || { excellent: 0, good: 0, average: 0, below: 0, critical: 0 }
 
   return (
     <div className="fade-in">
@@ -50,11 +49,11 @@ export default async function AdminAnalyticsPage() {
         <h3 className="font-bold text-gray-900 mb-4">Score Distribution (last 500 submissions)</h3>
         <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
           {[
-            { label: 'Excellent (≥90%)', count: submissions.filter(s => s.percentage >= 90).length, color: 'bg-green-100 text-green-700' },
-            { label: 'Good (70–89%)', count: submissions.filter(s => s.percentage >= 70 && s.percentage < 90).length, color: 'bg-blue-100 text-blue-700' },
-            { label: 'Average (40–69%)', count: submissions.filter(s => s.percentage >= 40 && s.percentage < 70).length, color: 'bg-yellow-100 text-yellow-700' },
-            { label: 'Below (20–39%)', count: submissions.filter(s => s.percentage >= 20 && s.percentage < 40).length, color: 'bg-orange-100 text-orange-700' },
-            { label: 'Critical (<20%)', count: submissions.filter(s => s.percentage < 20).length, color: 'bg-red-100 text-red-700' },
+            { label: 'Excellent (≥90%)', count: dist.excellent, color: 'bg-green-100 text-green-700' },
+            { label: 'Good (70–89%)', count: dist.good, color: 'bg-blue-100 text-blue-700' },
+            { label: 'Average (40–69%)', count: dist.average, color: 'bg-yellow-100 text-yellow-700' },
+            { label: 'Below (20–39%)', count: dist.below, color: 'bg-orange-100 text-orange-700' },
+            { label: 'Critical (<20%)', count: dist.critical, color: 'bg-red-100 text-red-700' },
           ].map((d) => (
             <div key={d.label} className={`${d.color} rounded-xl p-4 text-center`}>
               <div className="text-2xl font-extrabold">{d.count}</div>

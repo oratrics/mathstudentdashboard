@@ -1,20 +1,15 @@
 import { notFound } from 'next/navigation'
-import { connectDB } from '@/lib/mongodb'
-import Worksheet from '@/models/Worksheet'
-import '@/models/User'    // register User for populate('creatorId')
+import { serverFetch } from '@/lib/serverApi'
 import Link from 'next/link'
 import { ChevronLeft } from 'lucide-react'
 import ReviewActions from './ReviewActions'
 import PreviewTabs from './PreviewTabs'
 
 export default async function ReviewWorksheetPage({ params }: { params: Promise<{ id: string }> }) {
-  await connectDB()
   const { id } = await params
-  const raw = await Worksheet.findById(id)
-    .populate('creatorId', 'name email')
-    .lean()
-  if (!raw) notFound()
-  const worksheet = JSON.parse(JSON.stringify(raw)) as {
+  const result = await serverFetch<{ worksheet?: unknown }>(`/api/worksheets/${id}`).catch(() => null)
+  if (!result) notFound()
+  type WorksheetDetail = {
     _id: string
     title: string
     description?: string
@@ -30,6 +25,7 @@ export default async function ReviewWorksheetPage({ params }: { params: Promise<
     shareCode: string
     creatorId: { name?: string; email?: string }
   }
+  const worksheet = (result as { worksheet: WorksheetDetail }).worksheet
 
   const detailsView = (
     <div className="space-y-4">

@@ -1,45 +1,23 @@
 import { getAuthUser } from '@/lib/auth'
-import { connectDB } from '@/lib/mongodb'
-import Worksheet from '@/models/Worksheet'
-import Submission from '@/models/Submission'
-import '@/models/User'    // register User for populate('creatorId')
+import { serverFetch } from '@/lib/serverApi'
 import { FileText, Clock, CheckCircle2, TrendingUp, Eye, Users, Trophy, Award } from 'lucide-react'
 import Link from 'next/link'
 import { formatDate } from '@/lib/utils'
 
-async function getTeacherStats(teacherId: string) {
-  await connectDB()
-  const [pending, published, reviewedByMe, recentPending, recentSubmissions, totalSubmissions, allSubmissions] = await Promise.all([
-    Worksheet.countDocuments({ status: 'pending_review' }),
-    Worksheet.countDocuments({ status: 'published' }),
-    Worksheet.countDocuments({ reviewedById: teacherId }),
-    Worksheet.find({ status: 'pending_review' })
-      .populate('creatorId', 'name')
-      .sort({ updatedAt: -1 })
-      .limit(5),
-    Submission.find({})
-      .populate('worksheetId', 'title')
-      .sort({ submittedAt: -1 })
-      .limit(5),
-    Submission.countDocuments({}),
-    Submission.find({}, { studentEmail: 1, percentage: 1 }),
-  ])
-
-  const uniqueStudents = new Set(allSubmissions.map(s => s.studentEmail)).size
-  const avgScore = allSubmissions.length
-    ? Math.round(allSubmissions.reduce((sum, s) => sum + s.percentage, 0) / allSubmissions.length)
-    : 0
-
-  return {
-    pending, published, reviewedByMe,
-    totalSubmissions, uniqueStudents, avgScore,
-    recentPending, recentSubmissions,
-  }
+interface TeacherStats {
+  pending: number
+  published: number
+  reviewedByMe: number
+  totalSubmissions: number
+  uniqueStudents: number
+  avgScore: number
+  recentPending: { _id: string; title: string; grade: string; subject: string; creatorId: { name?: string }; updatedAt: string }[]
+  recentSubmissions: { _id: string; studentName: string; worksheetId: { title?: string }; percentage: number; submittedAt: string }[]
 }
 
 export default async function TeacherDashboard() {
   const user = await getAuthUser()
-  const stats = await getTeacherStats(user!.userId)
+  const { stats } = await serverFetch<{ stats: TeacherStats }>('/api/analytics')
 
   const cards = [
     { label: 'Pending Review', value: stats.pending, icon: Clock, color: 'text-amber-600 bg-amber-50', href: '/teacher/review' },
@@ -86,8 +64,8 @@ export default async function TeacherDashboard() {
                 <CheckCircle2 className="w-10 h-10 text-green-200 mx-auto mb-3" />
                 <p className="text-gray-400 text-sm">All caught up! No worksheets pending review.</p>
               </div>
-            ) : stats.recentPending.map((w: { _id: string; title: string; grade: string; subject: string; creatorId: { name?: string }; updatedAt: Date }) => (
-              <Link key={w._id.toString()} href={`/teacher/review/${w._id}`} className="p-4 flex items-center justify-between hover:bg-gray-50 transition-colors">
+            ) : stats.recentPending.map((w) => (
+              <Link key={w._id} href={`/teacher/review/${w._id}`} className="p-4 flex items-center justify-between hover:bg-gray-50 transition-colors">
                 <div className="min-w-0 flex-1">
                   <div className="text-sm font-semibold text-gray-900 truncate">{w.title}</div>
                   <div className="text-xs text-gray-400 mt-0.5">
@@ -110,8 +88,8 @@ export default async function TeacherDashboard() {
           <div className="divide-y divide-gray-50">
             {stats.recentSubmissions.length === 0 ? (
               <div className="p-8 text-center text-gray-400 text-sm">No submissions yet</div>
-            ) : stats.recentSubmissions.map((s: { _id: string; studentName: string; studentEmail: string; worksheetId: { title?: string }; percentage: number; submittedAt: Date }) => (
-              <div key={s._id.toString()} className="p-4 flex items-center justify-between">
+            ) : stats.recentSubmissions.map((s) => (
+              <div key={s._id} className="p-4 flex items-center justify-between">
                 <div className="min-w-0 flex-1">
                   <div className="text-sm font-semibold text-gray-900">{s.studentName}</div>
                   <div className="text-xs text-gray-400 truncate">{s.worksheetId?.title || '—'} • {formatDate(s.submittedAt)}</div>

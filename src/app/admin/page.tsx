@@ -1,47 +1,20 @@
 import { getAuthUser } from '@/lib/auth'
-import { connectDB } from '@/lib/mongodb'
-import User from '@/models/User'
-import Worksheet from '@/models/Worksheet'
-import Submission from '@/models/Submission'
+import { serverFetch } from '@/lib/serverApi'
 import { Users, FileText, TrendingUp, Clock, Trophy, CheckCircle2, Edit3 } from 'lucide-react'
 import Link from 'next/link'
 import { formatDate } from '@/lib/utils'
 
-async function getStats() {
-  await connectDB()
-  const [creators, teachers, totalWorksheets, pending, published, drafts, submissions, allSubmissions] = await Promise.all([
-    User.countDocuments({ role: 'creator', isActive: true }),
-    User.countDocuments({ role: 'teacher', isActive: true }),
-    Worksheet.countDocuments({}),
-    Worksheet.countDocuments({ status: 'pending_review' }),
-    Worksheet.countDocuments({ status: 'published' }),
-    Worksheet.countDocuments({ status: 'draft' }),
-    Submission.countDocuments({}),
-    Submission.find({}, { studentEmail: 1, percentage: 1 }),
-  ])
-  const uniqueStudents = new Set(allSubmissions.map(s => s.studentEmail)).size
-  const avgScore = allSubmissions.length
-    ? Math.round(allSubmissions.reduce((sum, s) => sum + s.percentage, 0) / allSubmissions.length)
-    : 0
-  const recentUsers = await User.find({})
-    .select('name email role createdAt')
-    .sort({ createdAt: -1 })
-    .limit(5)
-  const recentSubmissions = await Submission.find({})
-    .populate('worksheetId', 'title')
-    .sort({ submittedAt: -1 })
-    .limit(5)
-  return {
-    creators, teachers, totalWorksheets,
-    pending, published, drafts,
-    submissions, uniqueStudents, avgScore,
-    recentUsers, recentSubmissions,
-  }
+interface AdminStats {
+  creators: number; teachers: number; totalWorksheets: number
+  pending: number; published: number; drafts: number
+  submissions: number; uniqueStudents: number; avgScore: number
+  recentUsers: { _id: string; name: string; email: string; role: string; createdAt: string }[]
+  recentSubmissions: { _id: string; studentName: string; worksheetId: { title?: string }; percentage: number; submittedAt: string }[]
 }
 
 export default async function AdminDashboard() {
   const user = await getAuthUser()
-  const stats = await getStats()
+  const { stats } = await serverFetch<{ stats: AdminStats }>('/api/analytics')
 
   const cards = [
     { label: 'Creators', value: stats.creators, icon: Users, color: 'text-indigo-600 bg-indigo-50', href: '/admin/users?role=creator' },
@@ -105,8 +78,8 @@ export default async function AdminDashboard() {
           <div className="divide-y divide-gray-50">
             {stats.recentSubmissions.length === 0 ? (
               <div className="p-8 text-center text-gray-400 text-sm">No submissions yet</div>
-            ) : stats.recentSubmissions.map((s: { _id: string; studentName: string; worksheetId: { title?: string }; percentage: number; submittedAt: Date }) => (
-              <div key={s._id.toString()} className="p-4 flex items-center justify-between">
+            ) : stats.recentSubmissions.map((s) => (
+              <div key={s._id} className="p-4 flex items-center justify-between">
                 <div className="min-w-0 flex-1">
                   <div className="text-sm font-semibold text-gray-900">{s.studentName}</div>
                   <div className="text-xs text-gray-400 truncate">{s.worksheetId?.title || '—'} • {formatDate(s.submittedAt)}</div>
@@ -128,8 +101,8 @@ export default async function AdminDashboard() {
           <Link href="/admin/users" className="text-sm text-indigo-600 font-semibold hover:text-indigo-700">View All →</Link>
         </div>
         <div className="divide-y divide-gray-50">
-          {stats.recentUsers.map((u: { _id: string; name: string; email: string; role: string; createdAt: Date }) => (
-            <div key={u._id.toString()} className="p-4 flex items-center justify-between">
+          {stats.recentUsers.map((u) => (
+            <div key={u._id} className="p-4 flex items-center justify-between">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-9 h-9 rounded-full gradient-primary flex items-center justify-center text-white text-sm font-bold flex-shrink-0">
                   {u.name.charAt(0).toUpperCase()}

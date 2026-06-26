@@ -5,19 +5,18 @@ export type SpeechStatus = 'draft' | 'pending_review' | 'published' | 'archived'
 export interface ISpeechAssignment extends Document {
   title: string
   description?: string
-  topic: string                // What the student must speak about
+  topic: string
   instructions?: string
   grade: string
   subject: string
   difficulty: 'easy' | 'medium' | 'hard'
   minDurationSec: number
   maxDurationSec: number
-  // Optional rubric weights (0..100, sum need not equal 100, used as guidance)
   rubric: {
-    voiceWeight: number        // volume / clarity / projection
-    pacingWeight: number       // words per minute / pauses
-    contentWeight: number      // word count / topic match (judged by teacher)
-    confidenceWeight: number   // filler words / silence
+    voiceWeight: number
+    pacingWeight: number
+    contentWeight: number
+    confidenceWeight: number
   }
   creatorId: mongoose.Types.ObjectId
   reviewedById?: mongoose.Types.ObjectId

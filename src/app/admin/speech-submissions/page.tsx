@@ -1,21 +1,18 @@
 import Link from 'next/link'
-import { connectDB } from '@/lib/mongodb'
-import SpeechSubmission from '@/models/SpeechSubmission'
-import SpeechAssignment from '@/models/SpeechAssignment'
-import '@/models/User'
+import { serverFetch } from '@/lib/serverApi'
 import { formatDate } from '@/lib/utils'
 import { Mic, Trophy } from 'lucide-react'
 
-void SpeechAssignment  
+interface SpeechSub {
+  _id: string; studentName?: string; submittedAt: string
+  assignmentId?: { _id: string; title?: string } | null
+  metrics?: { scores?: { voice?: number; pacing?: number; confidence?: number; bodyLanguage?: number; overall?: number } }
+}
 
 export default async function AdminSpeechSubmissionsPage() {
-  await connectDB()
-  const subs = await SpeechSubmission.find()
-    .populate('assignmentId', 'title topic grade subject')
-    .sort({ submittedAt: -1 })
-    .limit(200)
+  const { submissions: subs } = await serverFetch<{ submissions: SpeechSub[] }>('/api/speech-submissions?limit=200')
 
-  const total = subs.length
+  const total = subs?.length || 0
   const avg = total ? Math.round(subs.reduce((s, x) => s + (x.metrics?.scores?.overall || 0), 0) / total) : 0
   const top = total ? Math.max(...subs.map(s => s.metrics?.scores?.overall || 0)) : 0
 
@@ -53,15 +50,15 @@ export default async function AdminSpeechSubmissionsPage() {
               {subs.length === 0 ? (
                 <tr><td colSpan={5} className="text-center py-12 text-gray-400">No reports yet</td></tr>
               ) : subs.map(s => {
-                const sc = s.metrics?.scores || ({} as { voice?: number; pacing?: number; confidence?: number; bodyLanguage?: number; overall?: number })
+                const sc = s.metrics?.scores || {}
                 return (
-                  <tr key={s._id.toString()} className="hover:bg-gray-50">
+                  <tr key={s._id} className="hover:bg-gray-50">
                     <td className="px-5 py-3.5 font-semibold text-gray-900">{s.studentName || '—'}</td>
                     <td className="px-5 py-3.5">
                       {s.assignmentId ? (
-                        <Link href={`/teacher/speech-submissions/${(s.assignmentId as { _id: { toString(): string } })._id}`}
+                        <Link href={`/teacher/speech-submissions/${s.assignmentId._id}`}
                           className="text-indigo-600 hover:text-indigo-700 font-semibold">
-                          {(s.assignmentId as { title?: string }).title || 'Untitled'}
+                          {s.assignmentId.title || 'Untitled'}
                         </Link>
                       ) : <span className="text-gray-400 italic">deleted</span>}
                     </td>

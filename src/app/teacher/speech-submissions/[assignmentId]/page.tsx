@@ -1,27 +1,24 @@
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import { ChevronLeft, Mic } from 'lucide-react'
-import { connectDB } from '@/lib/mongodb'
-import SpeechAssignment from '@/models/SpeechAssignment'
-import SpeechSubmission from '@/models/SpeechSubmission'
-import { isValidObjectId } from '@/lib/security'
+import { serverFetch } from '@/lib/serverApi'
 import { formatDate } from '@/lib/utils'
 import SubmissionAccordion from './SubmissionAccordion'
+import type { ComponentProps } from 'react'
 
 export default async function SpeechSubmissionsPerAssignment({ params }: { params: Promise<{ assignmentId: string }> }) {
   const { assignmentId } = await params
-  if (!isValidObjectId(assignmentId)) notFound()
-  await connectDB()
-  const aRaw = await SpeechAssignment.findById(assignmentId).lean()
-  if (!aRaw) notFound()
-  const assignment = JSON.parse(JSON.stringify(aRaw))
-
-  const subsRaw = await SpeechSubmission.find({ assignmentId }).sort({ submittedAt: -1 }).limit(200).lean()
-  const submissions = JSON.parse(JSON.stringify(subsRaw))
+  const [aResult, subsResult] = await Promise.all([
+    serverFetch<{ assignment: { _id: string; title: string; grade: string; subject: string; topic: string } }>(`/api/speech-assignments/${assignmentId}`).catch(() => null),
+    serverFetch<{ submissions: ComponentProps<typeof SubmissionAccordion>['submissions'] }>(`/api/speech-submissions?assignmentId=${assignmentId}&limit=200`).catch(() => null),
+  ])
+  if (!aResult?.assignment) notFound()
+  const assignment = aResult.assignment
+  const submissions = subsResult?.submissions || []
 
   const total = submissions.length
-  const avg = total ? Math.round(submissions.reduce((s: number, x: { metrics: { scores: { overall: number } } }) => s + (x.metrics?.scores?.overall || 0), 0) / total) : 0
-  const top = total ? Math.max(...submissions.map((s: { metrics: { scores: { overall: number } } }) => s.metrics?.scores?.overall || 0)) : 0
+  const avg = total ? Math.round(submissions.reduce((s, x) => s + (x.metrics?.scores?.overall || 0), 0) / total) : 0
+  const top = total ? Math.max(...submissions.map(s => s.metrics?.scores?.overall || 0)) : 0
 
   return (
     <div className="fade-in">

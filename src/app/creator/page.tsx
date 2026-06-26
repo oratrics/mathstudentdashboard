@@ -1,36 +1,21 @@
 import { getAuthUser } from '@/lib/auth'
-import { connectDB } from '@/lib/mongodb'
-import Worksheet from '@/models/Worksheet'
-import Submission from '@/models/Submission'
-import '@/models/User'    // register User in case any populate is added later
-import { FileText, Eye, CheckCircle2, TrendingUp, Plus, Edit, Send } from 'lucide-react'
+import { serverFetch } from '@/lib/serverApi'
+import { FileText, CheckCircle2, TrendingUp, Plus, Edit, Send } from 'lucide-react'
 import Link from 'next/link'
 import { formatDate } from '@/lib/utils'
 
-async function getCreatorStats(creatorId: string) {
-  await connectDB()
-  const [total, drafts, pending, published, ownedIds] = await Promise.all([
-    Worksheet.countDocuments({ creatorId }),
-    Worksheet.countDocuments({ creatorId, status: 'draft' }),
-    Worksheet.countDocuments({ creatorId, status: 'pending_review' }),
-    Worksheet.countDocuments({ creatorId, status: 'published' }),
-    Worksheet.find({ creatorId }).distinct('_id'),
-  ])
-  const submissions = await Submission.find({ worksheetId: { $in: ownedIds } })
-  const totalSubmissions = submissions.length
-  const avgScore = submissions.length
-    ? Math.round(submissions.reduce((sum, s) => sum + s.percentage, 0) / submissions.length)
-    : 0
-  const recent = await Worksheet.find({ creatorId }).sort({ updatedAt: -1 }).limit(5)
-  return { total, drafts, pending, published, totalSubmissions, avgScore, recent }
+interface CreatorStats {
+  total: number; drafts: number; pending: number; published: number
+  totalSubmissions: number; avgScore: number
+  recent: { _id: string; title: string; grade: string; subject: string; status: string; questions?: unknown[]; updatedAt: string }[]
 }
 
 export default async function CreatorDashboard() {
   const user = await getAuthUser()
-  const stats = await getCreatorStats(user!.userId)
+  const { stats } = await serverFetch<{ stats: CreatorStats }>('/api/analytics')
 
   const cards = [
-    { label: 'Total Worksheets', value: stats.total, icon: FileText, color: 'text-indigo-600 bg-indigo-50', href: '/creator/worksheets' },
+    { label: 'Total Worksheets', value: stats.total ?? 0, icon: FileText, color: 'text-indigo-600 bg-indigo-50', href: '/creator/worksheets' },
     { label: 'Pending Review', value: stats.pending, icon: Send, color: 'text-amber-600 bg-amber-50', href: '/creator/worksheets?status=pending_review' },
     { label: 'Published', value: stats.published, icon: CheckCircle2, color: 'text-green-600 bg-green-50', href: '/creator/worksheets?status=published' },
     { label: 'Avg Score %', value: `${stats.avgScore}%`, icon: TrendingUp, color: 'text-orange-600 bg-orange-50', href: '/creator/worksheets' },
@@ -83,8 +68,8 @@ export default async function CreatorDashboard() {
                 <Plus className="w-4 h-4" /> Create Worksheet
               </Link>
             </div>
-          ) : stats.recent.map((w: { _id: string; title: string; grade: string; subject: string; status: string; questions: unknown[]; updatedAt: Date }) => (
-            <div key={w._id.toString()} className="p-4 flex items-center justify-between gap-3">
+          ) : stats.recent.map((w) => (
+            <div key={w._id} className="p-4 flex items-center justify-between gap-3">
               <div className="min-w-0 flex-1">
                 <div className="text-sm font-semibold text-gray-900 truncate">{w.title}</div>
                 <div className="text-xs text-gray-400 mt-0.5">

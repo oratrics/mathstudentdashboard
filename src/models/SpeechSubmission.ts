@@ -2,38 +2,31 @@ import mongoose, { Schema, Document } from 'mongoose'
 
 export interface ISpeechMetrics {
   durationSec: number
-  // Volume (linear 0..1 from analyser)
   volumeAvg: number
   volumePeak: number
   volumeMin: number
-  silencePercent: number      // % of frames below silence threshold
-  // Pacing
+  silencePercent: number
   wordCount: number
   wordsPerMinute: number
   pauseCount: number
   longestPauseSec: number
-  // Pitch (Hz)
   pitchAvgHz: number
   pitchMinHz: number
   pitchMaxHz: number
-  pitchStdDev: number         // higher = more modulation, lower = monotone
-  // Confidence / filler analysis
+  pitchStdDev: number
   fillerCount: number
-  fillerWords: string[]       // e.g. ['um', 'um', 'like', 'you know']
-  // Face analysis (MediaPipe Face Landmarker)
-  facePresencePercent: number    // % of frames where a face was detected
-  eyeContactPercent: number      // % of frames where face was centred (looking at camera)
-  smilePercent: number           // % of frames with a positive smile blendshape
-  headMovementScore: number      // 0..100 (low = steady, high = lively)
-  // Aggregate scores (0..100)
+  fillerWords: string[]
+  facePresencePercent: number
+  eyeContactPercent: number
+  smilePercent: number
+  headMovementScore: number
   scores: {
     voice: number
     pacing: number
     confidence: number
-    bodyLanguage: number       // composite of face metrics
-    overall: number            // composite weighted by assignment.rubric
+    bodyLanguage: number
+    overall: number
   }
-  // Transcript source — 'whisper' if Whisper was used, else 'webspeech'
   transcriptSource?: 'whisper' | 'webspeech'
 }
 
@@ -43,12 +36,10 @@ export interface ISpeechSubmission extends Document {
   studentEmail?: string
   transcript: string
   metrics: ISpeechMetrics
-  // Optional uploaded audio (compressed webm/opus). Video stays on student device.
   audioUrl?: string
-  // Optional uploaded thumbnail (single video frame)
   thumbnailUrl?: string
   teacherComment?: string
-  teacherScore?: number       // teacher's manual override
+  teacherScore?: number
   submittedAt: Date
   createdAt: Date
 }

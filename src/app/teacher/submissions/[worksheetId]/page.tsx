@@ -1,9 +1,7 @@
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import { ChevronLeft, Trophy, TrendingUp, Users } from 'lucide-react'
-import { connectDB } from '@/lib/mongodb'
-import Worksheet from '@/models/Worksheet'
-import Submission from '@/models/Submission'
+import { serverFetch } from '@/lib/serverApi'
 import { formatDate } from '@/lib/utils'
 import SubmissionRows from './SubmissionRows'
 
@@ -29,24 +27,14 @@ interface FieldLite {
 }
 
 export default async function WorksheetSubmissionsPage({ params }: { params: Promise<{ worksheetId: string }> }) {
-  await connectDB()
   const { worksheetId } = await params
 
-  // Defensive load — invalid ObjectId would throw a CastError
-  let worksheetDoc
-  try {
-    worksheetDoc = await Worksheet.findById(worksheetId).lean()
-  } catch {
-    notFound()
-  }
-  if (!worksheetDoc) notFound()
-  const worksheet = JSON.parse(JSON.stringify(worksheetDoc)) as {
-    _id: string
-    title: string
-    grade: string
-    subject: string
-    overlayPages?: { id: string; pageNumber: number; fields: FieldLite[] }[]
-  }
+  const [wsResult, subsResult] = await Promise.all([
+    serverFetch<{ worksheet: { _id: string; title: string; grade: string; subject: string; overlayPages?: { id: string; pageNumber: number; fields: FieldLite[] }[] } | null }>(`/api/worksheets/${worksheetId}`).catch(() => null),
+    serverFetch<{ submissions: SubmissionLite[] }>(`/api/submissions?worksheetId=${worksheetId}&limit=200`).catch(() => null),
+  ])
+  if (!wsResult?.worksheet) notFound()
+  const worksheet = wsResult.worksheet
 
   // Flatten fields for fast lookup when rendering per-question answer breakdown
   const fieldMap: Record<string, FieldLite & { pageNumber: number; orderOnPage: number }> = {}
@@ -59,11 +47,7 @@ export default async function WorksheetSubmissionsPage({ params }: { params: Pro
     })
   })
 
-  const subsRaw = await Submission.find({ worksheetId })
-    .sort({ submittedAt: -1 })
-    .limit(200)
-    .lean()
-  const submissions = JSON.parse(JSON.stringify(subsRaw)) as SubmissionLite[]
+  const submissions = subsResult?.submissions || []
 
   const total = submissions.length
   const avg = total ? Math.round(submissions.reduce((s, x) => s + (x.percentage || 0), 0) / total) : 0

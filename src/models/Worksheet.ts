@@ -55,7 +55,6 @@ export interface IOverlayField {
   fieldType: OverlayFieldType
   options?: string[]
   placeholder?: string
-  // ── style props for text/heading/link/highlight ──
   text?: string
   url?: string
   fontSize?: number
@@ -64,7 +63,6 @@ export interface IOverlayField {
   textAlign?: 'left' | 'center' | 'right'
   color?: string
   bgColor?: string
-  // ── image field ──
   imageUrl?: string
 }
 
@@ -86,7 +84,6 @@ export interface IWorksheet extends Document {
   worksheetType: 'visual' | 'image_overlay'
   questions: IQuestion[]
   overlayPages?: IOverlayPage[]
-  // legacy single-page fields (kept for backward compat)
   backgroundImageUrl?: string
   backgroundImageAspectRatio?: number
   overlayFields?: IOverlayField[]
@@ -144,7 +141,6 @@ const OverlayFieldSchema = new Schema<IOverlayField>({
   },
   options: [String],
   placeholder: String,
-  // style props
   text: String,
   url: String,
   fontSize: Number,

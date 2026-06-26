@@ -1,7 +1,6 @@
 import { notFound, redirect } from 'next/navigation'
-import { connectDB } from '@/lib/mongodb'
 import { getAuthUser } from '@/lib/auth'
-import Worksheet from '@/models/Worksheet'
+import { serverFetch } from '@/lib/serverApi'
 import VisualEditor from '@/components/editor/VisualEditor'
 import ImageOverlayEditor from '@/components/editor/ImageOverlayEditor'
 import Link from 'next/link'
@@ -11,17 +10,11 @@ export default async function EditWorksheetPage({ params }: { params: Promise<{ 
   const user = await getAuthUser()
   if (!user) redirect('/login')
 
-  await connectDB()
   const { id } = await params
-  const worksheet = await Worksheet.findById(id).lean() as Record<string, unknown> | null
-  if (!worksheet) notFound()
+  const result = await serverFetch<{ worksheet: Record<string, unknown> | null }>(`/api/worksheets/${id}`).catch(() => null)
+  if (!result?.worksheet) notFound()
 
-  // Owner check
-  if (user.role === 'creator' && String(worksheet.creatorId) !== user.userId) {
-    redirect('/creator/worksheets')
-  }
-
-  const data = JSON.parse(JSON.stringify(worksheet))
+  const data = result.worksheet
 
   const isOverlay = data.worksheetType === 'image_overlay'
 

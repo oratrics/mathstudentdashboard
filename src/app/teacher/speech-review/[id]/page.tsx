@@ -1,25 +1,23 @@
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import { ChevronLeft, Mic } from 'lucide-react'
-import { connectDB } from '@/lib/mongodb'
-import SpeechAssignment from '@/models/SpeechAssignment'
-import '@/models/User'
-import { isValidObjectId } from '@/lib/security'
+import { serverFetch } from '@/lib/serverApi'
 import SpeechPublishActions from './SpeechPublishActions'
+
+interface SpeechAssignmentDetail {
+  _id: string
+  title: string; description?: string; topic: string; instructions?: string
+  grade: string; subject: string; difficulty: string
+  minDurationSec: number; maxDurationSec: number
+  status: string; shareCode: string
+  creatorId: { name?: string; email?: string }
+}
 
 export default async function SpeechReviewDetail({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  if (!isValidObjectId(id)) notFound()
-  await connectDB()
-  const a = await SpeechAssignment.findById(id).populate('creatorId', 'name email') as unknown as {
-    _id: { toString(): string }
-    title: string; description?: string; topic: string; instructions?: string
-    grade: string; subject: string; difficulty: string
-    minDurationSec: number; maxDurationSec: number
-    status: string; shareCode: string
-    creatorId: { name?: string; email?: string }
-  } | null
-  if (!a) notFound()
+  const result = await serverFetch<{ assignment: SpeechAssignmentDetail }>(`/api/speech-assignments/${id}`).catch(() => null)
+  if (!result?.assignment) notFound()
+  const a = result.assignment
 
   return (
     <div className="fade-in max-w-4xl">
@@ -62,7 +60,7 @@ export default async function SpeechReviewDetail({ params }: { params: Promise<{
 
         <div>
           <SpeechPublishActions
-            assignmentId={a._id.toString()}
+            assignmentId={a._id}
             status={a.status}
             shareCode={a.shareCode}
           />

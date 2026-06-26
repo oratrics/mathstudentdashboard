@@ -1,16 +1,14 @@
 import { notFound } from 'next/navigation'
-import { connectDB } from '@/lib/mongodb'
-import SpeechAssignment from '@/models/SpeechAssignment'
 import SpeechRecorder from '@/components/speech/SpeechRecorder'
+
+const API = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000').replace(/\/$/, '')
 
 async function getAssignment(code: string) {
   try {
-    await connectDB()
-    const a = await SpeechAssignment.findOne({
-      shareCode: code, shareEnabled: true, status: 'published',
-    }).lean()
-    if (!a) return null
-    return JSON.parse(JSON.stringify(a))
+    const res = await fetch(`${API}/api/public/speech-assignment/${code}`, { cache: 'no-store' })
+    if (!res.ok) return null
+    const data = await res.json()
+    return data.assignment || null
   } catch {
     return null
   }
