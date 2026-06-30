@@ -65,12 +65,25 @@ function parseTopic(raw?: string): { module: string; topic: string } {
   return { module: 'General', topic: raw.trim() }
 }
 
+// ── Normalise grade → canonical value ('1','2',…) ─────────────────────────
+// Handles both stored formats: '1' and 'Grade 1'
+function normaliseGrade(raw: string): string {
+  const trimmed = raw.trim()
+  // already a plain number
+  if (/^\d+$/.test(trimmed)) return trimmed
+  // "Grade N" format
+  const m = trimmed.match(/^Grade\s+(\d+)$/i)
+  if (m) return m[1]
+  // fallback: keep as-is (preschool, kg1, kg2, …)
+  return trimmed.toLowerCase().replace(/\s+/g, '')
+}
+
 // ── Group worksheets into GradeGroup[] ────────────────────────────────────
 function groupWorksheets(worksheets: Worksheet[]): GradeGroup[] {
   const gradeMap: Record<string, Record<string, Record<string, Worksheet[]>>> = {}
 
   for (const ws of worksheets) {
-    const grade = ws.grade
+    const grade = normaliseGrade(ws.grade)
     const { module, topic } = parseTopic(ws.topic)
     if (!gradeMap[grade]) gradeMap[grade] = {}
     if (!gradeMap[grade][module]) gradeMap[grade][module] = {}
@@ -240,7 +253,10 @@ export default function PublishedPage() {
 
   // counts per grade (for card badge)
   const countByGrade: Record<string, number> = {}
-  for (const ws of worksheets) countByGrade[ws.grade] = (countByGrade[ws.grade] || 0) + 1
+  for (const ws of worksheets) {
+    const g = normaliseGrade(ws.grade)
+    countByGrade[g] = (countByGrade[g] || 0) + 1
+  }
 
   const selectedGroup = grouped.find(g => g.grade === selectedGrade)
 
