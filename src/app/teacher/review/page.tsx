@@ -98,14 +98,36 @@ function groupWorksheets(worksheets: Worksheet[]): GradeGroup[] {
     }))
 }
 
+// ── sessionStorage helpers ─────────────────────────────────────────────────
+const SS_GRADE   = 'rq_grade'
+const SS_MODULES = 'rq_modules'
+const SS_TOPICS  = 'rq_topics'
+
+function ssGet(key: string): Record<string, boolean> {
+  try { return JSON.parse(sessionStorage.getItem(key) || '{}') } catch { return {} }
+}
+function ssSet(key: string, map: Record<string, boolean>) {
+  try { sessionStorage.setItem(key, JSON.stringify(map)) } catch { /* ignore */ }
+}
+
 // ── Topic Row ──────────────────────────────────────────────────────────────
 function TopicRow({ topic }: { topic: TopicGroup }) {
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(() => ssGet(SS_TOPICS)[topic.name] ?? false)
+
+  const toggle = () => {
+    setOpen(o => {
+      const next = !o
+      const map = ssGet(SS_TOPICS)
+      map[topic.name] = next
+      ssSet(SS_TOPICS, map)
+      return next
+    })
+  }
 
   return (
     <div className="border border-gray-200 rounded-xl overflow-hidden mb-2">
       <button
-        onClick={() => setOpen(o => !o)}
+        onClick={toggle}
         className="w-full flex items-center gap-3 px-4 py-3 bg-gray-50 hover:bg-amber-50 transition-colors text-left"
       >
         <FileText className="w-4 h-4 text-amber-400 flex-shrink-0" />
@@ -162,13 +184,23 @@ function TopicRow({ topic }: { topic: TopicGroup }) {
 
 // ── Module Section ─────────────────────────────────────────────────────────
 function ModuleSection({ module, color }: { module: ModuleGroup; color: typeof GRADE_COLORS[number] }) {
-  const [open, setOpen] = useState(true)
+  const [open, setOpen] = useState(() => ssGet(SS_MODULES)[module.name] ?? true)
   const total = module.topics.reduce((s, t) => s + t.worksheets.length, 0)
+
+  const toggle = () => {
+    setOpen(o => {
+      const next = !o
+      const map = ssGet(SS_MODULES)
+      map[module.name] = next
+      ssSet(SS_MODULES, map)
+      return next
+    })
+  }
 
   return (
     <div className="mb-4">
       <button
-        onClick={() => setOpen(o => !o)}
+        onClick={toggle}
         className={`w-full flex items-center gap-3 px-5 py-3.5 rounded-xl border-2 ${color.bg} ${color.border} hover:shadow-sm transition-all text-left`}
       >
         <Layers className={`w-5 h-5 ${color.text} flex-shrink-0`} />
@@ -196,7 +228,9 @@ function ModuleSection({ module, color }: { module: ModuleGroup; color: typeof G
 export default function ReviewQueuePage() {
   const [worksheets, setWorksheets] = useState<Worksheet[]>([])
   const [loading, setLoading]       = useState(true)
-  const [selectedGrade, setSelectedGrade] = useState<string | null>(null)
+  const [selectedGrade, setSelectedGrade] = useState<string | null>(
+    () => { try { return sessionStorage.getItem(SS_GRADE) } catch { return null } }
+  )
 
   const load = useCallback(() => {
     setLoading(true)
@@ -258,7 +292,11 @@ export default function ReviewQueuePage() {
               return (
                 <button
                   key={g.value}
-                  onClick={() => setSelectedGrade(prev => prev === g.value ? null : g.value)}
+                  onClick={() => setSelectedGrade(prev => {
+                    const next = prev === g.value ? null : g.value
+                    try { next ? sessionStorage.setItem(SS_GRADE, next) : sessionStorage.removeItem(SS_GRADE) } catch { /* ignore */ }
+                    return next
+                  })}
                   className={`
                     relative flex flex-col items-center justify-center gap-1.5
                     py-5 px-2 rounded-2xl border-2 transition-all duration-200
