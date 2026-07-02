@@ -234,7 +234,7 @@ export default function ReviewQueuePage() {
 
   const load = useCallback(() => {
     setLoading(true)
-    fetch('/api/worksheets?status=pending_review&limit=200')
+    fetch('/api/worksheets?status=pending_review&limit=2000')
       .then(r => r.json())
       .then(d => { setWorksheets(d.worksheets || []); setLoading(false) })
       .catch(() => setLoading(false))

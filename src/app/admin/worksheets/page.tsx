@@ -378,7 +378,7 @@ export default function AdminWorksheetsPage() {
 
   const load = useCallback(() => {
     setLoading(true)
-    fetch('/api/worksheets?limit=500')
+    fetch('/api/worksheets?limit=2000')
       .then(r => r.json())
       .then(d => { setWorksheets(d.worksheets || []); setLoading(false) })
       .catch(() => setLoading(false))

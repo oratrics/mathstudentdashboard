@@ -243,7 +243,7 @@ export default function PublishedPage() {
   const [copiedCode, setCopiedCode]   = useState<string | null>(null)
 
   useEffect(() => {
-    fetch('/api/worksheets?status=published&limit=200')
+    fetch('/api/worksheets?status=published&limit=2000')
       .then(r => r.json())
       .then(d => { setWorksheets(d.worksheets || []); setLoading(false) })
       .catch(() => setLoading(false))
