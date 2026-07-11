@@ -257,46 +257,51 @@ function OverlayMatchPairs({ field, value, onChange, submitted, isCorrect }: {
   const colorMap: Record<string, string> = {}
   Object.keys(matches).forEach((k, i) => { colorMap[k] = PAIR_COLORS_OV[i % PAIR_COLORS_OV.length] })
 
-  const fs = 'clamp(6px, 1.1vw, 12px)'
+  // Rows grow to fill the box height (flex-1) so there is no blank space below,
+  // and each match card is large with wrapping text.
+  const fs = 'clamp(9px, 1.5vw, 17px)'
+  const hdrFs = 'clamp(8px, 1.3vw, 15px)'
   return (
-    <div className="w-full h-full overflow-auto p-1 rounded" style={{ background: 'rgba(255,255,255,0.95)', border: '2px solid #14B8A6' }}>
+    <div className="w-full h-full flex flex-col gap-1 p-1.5 rounded" style={{ background: 'rgba(255,255,255,0.95)', border: '2px solid #14B8A6' }}>
       {/* Headers */}
-      <div className="grid grid-cols-2 gap-0.5 mb-0.5">
-        <div className="text-center rounded py-0.5 font-bold text-white" style={{ fontSize: fs, background: '#6366F1' }}>Column A</div>
-        <div className="text-center rounded py-0.5 font-bold text-white" style={{ fontSize: fs, background: '#8B5CF6' }}>Column B</div>
+      <div className="grid grid-cols-2 gap-1.5 shrink-0">
+        <div className="text-center rounded py-1 font-bold text-white" style={{ fontSize: hdrFs, background: '#6366F1' }}>Column A</div>
+        <div className="text-center rounded py-1 font-bold text-white" style={{ fontSize: hdrFs, background: '#8B5CF6' }}>Column B</div>
       </div>
-      {/* Rows */}
-      {pairs.map((p, i) => {
-        const matched = matches[p.left]
-        const color = colorMap[p.left]
-        const rightItem = shuffled[i]
-        const rightMatchedBy = Object.entries(matches).find(([, v]) => v === rightItem)?.[0]
-        const rightColor = rightMatchedBy ? colorMap[rightMatchedBy] : undefined
-        const pCorrect = submitted ? matched === p.right : undefined
-        const rCorrect = submitted && rightMatchedBy ? matches[rightMatchedBy] === pairs.find(pp => pp.left === rightMatchedBy)?.right : undefined
-        return (
-          <div key={i} className="grid grid-cols-2 gap-0.5 mb-0.5">
-            <button onClick={() => pick(p.left)} disabled={submitted}
-              className="text-center rounded py-0.5 px-1 font-semibold truncate transition-all"
-              style={{ fontSize: fs,
-                border: `1.5px solid ${submitted ? (pCorrect ? '#10B981' : '#EF4444') : selectedLeft === p.left ? '#6366F1' : color || '#E5E7EB'}`,
-                background: submitted ? (pCorrect ? '#ECFDF5' : '#FEF2F2') : selectedLeft === p.left ? '#EEF2FF' : color ? `${color}22` : 'white' }}>
-              <span style={{ color: '#374151' }}>{i+1}. {p.left}</span>
-            </button>
-            <button onClick={() => match(rightItem)} disabled={submitted || !!rightMatchedBy}
-              className="text-center rounded py-0.5 px-1 font-semibold truncate transition-all"
-              style={{ fontSize: fs,
-                border: `1.5px solid ${submitted ? (rCorrect === true ? '#10B981' : rCorrect === false ? '#EF4444' : '#E5E7EB') : rightColor || (selectedLeft ? '#A5B4FC' : '#E5E7EB')}`,
-                background: submitted ? (rCorrect === true ? '#ECFDF5' : rCorrect === false ? '#FEF2F2' : 'white') : rightColor ? `${rightColor}22` : 'white',
-                opacity: rightMatchedBy && !submitted ? 0.7 : 1 }}>
-              <span style={{ color: '#374151' }}>{String.fromCharCode(97+i)}. {rightItem}</span>
-            </button>
-          </div>
-        )
-      })}
+      {/* Rows — flex-1 so they expand to fill the whole box */}
+      <div className="flex-1 min-h-0 flex flex-col gap-1.5">
+        {pairs.map((p, i) => {
+          const matched = matches[p.left]
+          const color = colorMap[p.left]
+          const rightItem = shuffled[i]
+          const rightMatchedBy = Object.entries(matches).find(([, v]) => v === rightItem)?.[0]
+          const rightColor = rightMatchedBy ? colorMap[rightMatchedBy] : undefined
+          const pCorrect = submitted ? matched === p.right : undefined
+          const rCorrect = submitted && rightMatchedBy ? matches[rightMatchedBy] === pairs.find(pp => pp.left === rightMatchedBy)?.right : undefined
+          return (
+            <div key={i} className="grid grid-cols-2 gap-1.5 flex-1 min-h-0">
+              <button onClick={() => pick(p.left)} disabled={submitted}
+                className="w-full h-full flex items-center justify-center text-center rounded px-2 py-1 font-semibold leading-tight transition-all overflow-hidden break-words"
+                style={{ fontSize: fs,
+                  border: `2px solid ${submitted ? (pCorrect ? '#10B981' : '#EF4444') : selectedLeft === p.left ? '#6366F1' : color || '#E5E7EB'}`,
+                  background: submitted ? (pCorrect ? '#ECFDF5' : '#FEF2F2') : selectedLeft === p.left ? '#EEF2FF' : color ? `${color}22` : 'white' }}>
+                <span style={{ color: '#374151' }}>{i+1}. {p.left}</span>
+              </button>
+              <button onClick={() => match(rightItem)} disabled={submitted || !!rightMatchedBy}
+                className="w-full h-full flex items-center justify-center text-center rounded px-2 py-1 font-semibold leading-tight transition-all overflow-hidden break-words"
+                style={{ fontSize: fs,
+                  border: `2px solid ${submitted ? (rCorrect === true ? '#10B981' : rCorrect === false ? '#EF4444' : '#E5E7EB') : rightColor || (selectedLeft ? '#A5B4FC' : '#E5E7EB')}`,
+                  background: submitted ? (rCorrect === true ? '#ECFDF5' : rCorrect === false ? '#FEF2F2' : 'white') : rightColor ? `${rightColor}22` : 'white',
+                  opacity: rightMatchedBy && !submitted ? 0.7 : 1 }}>
+                <span style={{ color: '#374151' }}>{String.fromCharCode(97+i)}. {rightItem}</span>
+              </button>
+            </div>
+          )
+        })}
+      </div>
       {!submitted && selectedLeft && (
-        <div className="text-center" style={{ fontSize: fs, color: '#6366F1', fontWeight: 700 }}>
-          ✨ "{selectedLeft}" selected — pick B
+        <div className="text-center shrink-0" style={{ fontSize: hdrFs, color: '#6366F1', fontWeight: 700 }}>
+          ✨ &quot;{selectedLeft}&quot; selected — pick B
         </div>
       )}
     </div>
