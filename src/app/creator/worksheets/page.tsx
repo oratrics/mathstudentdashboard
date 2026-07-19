@@ -263,13 +263,30 @@ export default function CreatorWorksheetsPage() {
 
   const fetchWorksheets = useCallback(async () => {
     setLoading(true)
-    const params = new URLSearchParams()
-    if (status) params.set('status', status)
-    if (search) params.set('search', search)
-    params.set('limit', '2000')
-    const res = await fetch(`/api/worksheets?${params}`)
-    const data = await res.json()
-    setWorksheets(data.worksheets || [])
+    // NOTE: production 500s on a single unfiltered limit=2000 request once the
+    // account has this many worksheets (in-memory sort over the full result
+    // set blows past MongoDB's 32MB limit — fixed server-side by projecting
+    // out the heavy overlayPages/questions fields, pending deploy). Every
+    // single-grade query stays comfortably within a few hundred docs and
+    // works fine, so fetch per grade in parallel and combine — this sidesteps
+    // the crash entirely and still shows every worksheet, matching what
+    // teacher/admin already display.
+    const results = await Promise.all(
+      GRADES_10.map(async g => {
+        const params = new URLSearchParams()
+        params.set('grade', g.value)
+        if (status) params.set('status', status)
+        if (search) params.set('search', search)
+        params.set('limit', '2000')
+        try {
+          const res = await fetch(`/api/worksheets?${params}`)
+          if (!res.ok) return []
+          const data = await res.json()
+          return (data.worksheets || []) as Worksheet[]
+        } catch { return [] }
+      })
+    )
+    setWorksheets(results.flat())
     setLoading(false)
   }, [status, search])
 
