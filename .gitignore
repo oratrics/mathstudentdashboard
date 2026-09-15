@@ -32,6 +32,9 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+# ...sirf template commit hota hai. Asli values (.env.local) upar wale
+# pattern se ignored hi rehti hain.
+!.env.example
 
 # vercel
 .vercel
