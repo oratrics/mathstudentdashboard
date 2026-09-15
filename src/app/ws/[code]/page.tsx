@@ -2,7 +2,7 @@ import { notFound } from 'next/navigation'
 import PublicWorksheetSolver from '@/components/solver/PublicWorksheetSolver'
 import ImageOverlaySolver from '@/components/solver/ImageOverlaySolver'
 
-const API = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000').replace(/\/$/, '')
+import { SERVER_API_BASE as API } from '@/lib/serverApi'
 
 async function getWorksheet(code: string) {
   try {

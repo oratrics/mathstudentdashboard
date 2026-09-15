@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation'
 import SpeechRecorder from '@/components/speech/SpeechRecorder'
 
-const API = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000').replace(/\/$/, '')
+import { SERVER_API_BASE as API } from '@/lib/serverApi'
 
 async function getAssignment(code: string) {
   try {
