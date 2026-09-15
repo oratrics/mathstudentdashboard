@@ -9,7 +9,22 @@ const securityHeaders = [
   { key: 'Strict-Transport-Security', value: 'max-age=63072000; includeSubDomains; preload' },
 ];
 
-const API_URL = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000').replace(/\/$/, '')
+/**
+ * Backend ka base — sirf server-side, browser tak nahi jaata.
+ *
+ *   BACKEND_URL=https://api.oratrics.in/worksheet
+ *
+ * Pehle yahan NEXT_PUBLIC_API_URL tha. Dikkat ye thi ki wahi var client me
+ * bhi BASE banta tha (src/lib/api.ts), to browser seedha backend se baat
+ * karta tha aur neeche wala rewrite bekaar pada rehta tha.
+ *
+ * Uska nateeja: cookie backend ke domain par set hoti thi, aur src/lib/auth.ts
+ * ka `cookies().get('auth_token')` — jo server component me chalta hai — use
+ * kabhi dekh hi nahi paata tha. Har page logged-out lagta, bina kisi error ke.
+ *
+ * Ab do alag var hain: ye server-side, aur NEXT_PUBLIC_API_URL khaali.
+ */
+const API_URL = (process.env.BACKEND_URL || 'http://localhost:4000/worksheet').replace(/\/$/, '')
 
 const nextConfig: NextConfig = {
   serverExternalPackages: ['mongoose', 'pdf-parse'],

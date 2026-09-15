@@ -1,11 +1,17 @@
 // Thin client for the standalone backend (Express API).
 // Configure base URL via NEXT_PUBLIC_API_URL.
 
+/**
+ * Jaanboojh kar khaali — browser relative `/api/...` call karta hai aur Next
+ * ka rewrite (next.config.ts) use backend tak pahunchata hai.
+ *
+ * Yahan absolute URL daal dene par proxy bypass ho jaata hai. Tab cookie
+ * backend ke domain par set hoti hai, aur src/lib/auth.ts ka
+ * `cookies().get('auth_token')` — server component me — use kabhi nahi dekh
+ * paata: har page logged-out lagta hai, bina kisi error ke. Backend badalna
+ * ho to BACKEND_URL (server-side env) badlo.
+ */
 const BASE = (process.env.NEXT_PUBLIC_API_URL || '').replace(/\/$/, '')
-
-if (!BASE && typeof window !== 'undefined') {
-  console.warn('[api] NEXT_PUBLIC_API_URL is not set — backend calls will fail.')
-}
 
 export type ApiInit = Omit<RequestInit, 'body'> & { body?: unknown }
 
