@@ -1,4 +1,3 @@
-import jwt from 'jsonwebtoken'
 import { cookies } from 'next/headers'
 
 /**
@@ -13,69 +12,82 @@ export interface JWTPayload {
   email: string
   role: UserRole
   name: string
+  exp?: number
 }
 
 /**
- * Token kyun reject hua.
+ * ─────────────────────────────────────────────────────────────────────────
+ * Frontend token ka SIGNATURE VERIFY NAHI KARTA. Ye jaanboojh kar hai.
+ * ─────────────────────────────────────────────────────────────────────────
  *
- * `invalid` (expired/tampered) aur `misconfigured` (JWT_SECRET galat ya
- * missing) dono ka natija ek hi hai — user /login par wapas — lekin unka
- * ILAAJ bilkul alag hai. Pehle dono `null` lautate the, aur wahi ek asli
- * ghante-kharch karne wali galti bani:
+ * Pehle yahan `jwt.verify(token, process.env.JWT_SECRET)` chalta tha. Uska
+ * matlab tha ki ek hi secret DO jagah — backend ke .env me aur Vercel ke env
+ * me — hu-ba-hu rakhna padta tha. Ek character ka farq, ya paste ka kat
+ * jaana, aur har login chup-chaap /login par wapas aa jaata tha: password
+ * sahi, toast bhi "Welcome", lekin dashboard kabhi khulta hi nahi. Ye do
+ * baar ho chuka hai, aur dono baar ghanton yahi lagta raha ki redirect toota
+ * hai.
  *
- *   login safal → "Welcome, Admin!" toast → aur phir chup-chaap /login.
+ * Ab secret sirf backend ke paas hai. Frontend token ko sirf PADHTA hai —
+ * kis panel par bhejna hai aur naam kya dikhana hai, bas itne ke liye.
  *
- * Kahin koi error nahi, kyunki password to sach me sahi tha — token bas
- * verify nahi ho paa raha tha. Ab wajah alag se milti hai, taaki deploy
- * ke logs me saaf dikhe ki secret mismatch hai, session expiry nahi.
+ * ── Ye surakshit kyun hai ────────────────────────────────────────────────
+ *
+ * Iss app me frontend ke paas apna koi data hai hi nahi. `src/app/api/` hai
+ * nahi, aur `lib/mongodb.ts` kahin import nahi hota — har byte backend se
+ * aata hai (next.config.ts ka `/api/:path*` rewrite), jo har request par
+ * cookie ka signature khud verify karta hai.
+ *
+ * Isliye nakli cookie banane wale ko milega sirf ek khaali dhaancha: sidebar
+ * aur headings dikhengi, aur andar ka har fetch backend se 401 lekar aayega.
+ * Koi bhi asli data — users, worksheets, submissions — uske haath nahi
+ * lagta. Gate wahi hai jahan hamesha se tha, backend par.
+ *
+ * Yani yahan ka verify surakhsha de hi nahi raha tha (asli pehra backend ka
+ * hai); de raha tha to sirf ek aisi kadi jo toot sakti thi — aur tooti bhi.
  */
-export type TokenFailure = 'no-token' | 'expired' | 'bad-signature' | 'misconfigured'
+export type TokenFailure = 'no-token' | 'malformed' | 'expired'
 
 export type TokenResult =
   | { ok: true; user: JWTPayload }
   | { ok: false; reason: TokenFailure }
 
-/**
- * Ye secret BACKEND ke JWT_SECRET se byte-ba-byte match karna chahiye.
- *
- * Token backend (api.oratrics.in) par sign hota hai aur yahan verify —
- * ek bhi character ka farq har login ko /login par wapas bhej deta hai.
- * Vercel par env var set karte waqt paste kat jaana iska sabse aam kaaran
- * hai; lambai bhi mila kar dekh lena.
- */
-function readSecret(): string | null {
-  return process.env.JWT_SECRET || null
+/** JWT ka payload hissa — base64url, bina kisi crypto ke. */
+function decodePayload(token: string): JWTPayload | null {
+  const parts = token.split('.')
+  if (parts.length !== 3) return null
+
+  try {
+    const json = Buffer.from(parts[1], 'base64url').toString('utf8')
+    const payload = JSON.parse(json)
+    // Ek object hai aur usme role hai — itna hi chahiye. Iske aage ki
+    // sachchai backend tay karta hai.
+    if (!payload || typeof payload !== 'object' || !payload.role) return null
+    return payload as JWTPayload
+  } catch {
+    return null
+  }
 }
 
-/** Poora nateeja, wajah ke saath. Naye code me yahi use karo. */
+/**
+ * Token padho — signature check kiye bina.
+ *
+ * `exp` ab bhi dekhte hain. Wo payload me hi likha hota hai, iske liye koi
+ * secret nahi chahiye, aur iske bina 7 din purani cookie wala user ek aise
+ * dashboard par phansa reh jaata jiska har call 401 deta — "session expire
+ * ho gayi, dobara login karo" usse kahin behtar hai.
+ */
 export function readToken(token: string | undefined): TokenResult {
   if (!token) return { ok: false, reason: 'no-token' }
 
-  const secret = readSecret()
-  if (!secret) {
-    /* Pehle ye `getSecret()` ke andar throw karta tha — aur wo throw usi
-       try/catch me girta tha jo galat token pakadta hai. Yani ek missing
-       env var bilkul "session expire ho gayi" jaisa dikhta tha. */
-    return { ok: false, reason: 'misconfigured' }
+  const user = decodePayload(token)
+  if (!user) return { ok: false, reason: 'malformed' }
+
+  if (typeof user.exp === 'number' && user.exp * 1000 <= Date.now()) {
+    return { ok: false, reason: 'expired' }
   }
 
-  try {
-    return { ok: true, user: jwt.verify(token, secret) as JWTPayload }
-  } catch (err) {
-    /**
-     * `bad-signature` aur `expired` me farq karna hi iss poore exercise ka
-     * matlab hai.
-     *
-     * Expired token ek normal cheez hai — 7 din baad har kisi ke saath
-     * hota hai, aur uska ilaaj "dobara login karo" hai. Lekin ABHI issue
-     * kiya hua token bad-signature dena bilkul normal NAHI hai: uska ek hi
-     * matlab hai ki yahan ka JWT_SECRET backend wale se alag hai. Pehle
-     * dono ek hi `null` bante the, isliye ye farq kahin dikhta hi nahi tha.
-     */
-    const name = err instanceof Error ? err.name : ''
-    if (name === 'TokenExpiredError') return { ok: false, reason: 'expired' }
-    return { ok: false, reason: 'bad-signature' }
-  }
+  return { ok: true, user }
 }
 
 /** Purana shape — jahan sirf "andar aa sakta hai ya nahi" chahiye. */

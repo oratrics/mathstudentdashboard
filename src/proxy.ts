@@ -40,36 +40,14 @@ export function proxy(req: NextRequest) {
   }
 
   const result = readToken(req.cookies.get('auth_token')?.value)
-
+  
   if (!result.ok) {
-    /**
-     * Misconfigured secret ko alag se, aur ZOR SE log karte hain.
-     *
-     * Iske bina ye failure bilkul chup hai: login safal hota hai (password
-     * to backend check karta hai), "Welcome" toast bhi aata hai, aur phir
-     * user chup-chaap /login par wapas — na koi error, na koi ishara. Aisa
-     * lagta hai jaise "redirect kaam nahi kar raha", jabki asli baat ye hai
-     * ki token verify hi nahi ho paa raha.
-     *
-     * Cookie iss soorat me DELETE NAHI karte: wo token sahi hai, galti
-     * hamari config ki hai. Use mitane se user ka session bewajah mar jaata
-     * hai aur secret theek karne ke baad bhi use dobara login karna padta.
-     */
-    if (result.reason === 'misconfigured' || result.reason === 'bad-signature') {
-      console.error(
-        result.reason === 'misconfigured'
-          ? '[auth] JWT_SECRET iss frontend par set hi nahi hai — har login /login par wapas jayega.'
-          : '[auth] Token ka signature match nahi hua. Agar ye abhi-abhi login karne par ho raha ' +
-              'hai to token expire nahi hua — iss frontend ka JWT_SECRET backend wale se ALAG hai.',
-        'Dono values hu-ba-hu (lambai samet) milni chahiye: Vercel env vs api.oratrics.in ka .env.',
-      )
-      return NextResponse.redirect(new URL('/login?error=server-config', req.url))
-    }
-
     const response = NextResponse.redirect(new URL('/login', req.url))
-    // Sirf sach me expire hue token par cookie hataate hain. Config galat ho
-    // to cookie mitana user ka sahi session bewajah maar deta hai.
-    if (result.reason === 'expired') response.cookies.delete('auth_token')
+    /* Expired ya kachra token — dono soorat me cookie ka koi fayda nahi,
+       hata dete hain taaki agli request seedhi login par jaye. Signature
+       yahan check hota hi nahi (lib/auth.ts ka note dekho), isliye "sahi
+       token galti se mita diya" wali haalat ab ban hi nahi sakti. */
+    if (result.reason !== 'no-token') response.cookies.delete('auth_token')
     return response
   }
 

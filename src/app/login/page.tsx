@@ -1,59 +1,19 @@
 'use client'
 
-import { Suspense, useState } from 'react'
-import { useRouter, useSearchParams } from 'next/navigation'
+import { useState } from 'react'
+import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { Mic, Eye, EyeOff, Loader2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 
 /**
- * Banner ALAG component hai, aur Suspense sirf ISKE aas-paas hai.
- *
- * `useSearchParams` prerender ke waqt apne sabse kareebi Suspense boundary
- * TAK ka poora tree client-side render par dhakel deta hai. Isliye hook
- * utne hi chhote hisse me hona chahiye jitna zaroori ho — pura login form
- * boundary ke andar aa gaya to wo HTML me aana hi band ho jaata.
- *
- * Pehli koshish me poora `LoginForm` wrap kiya tha, aur fallback bhi wahi
- * `<LoginForm />` tha. Wo build hi tod deta hai: fallback khud bhi to yahi
- * hook chalaata hai, yani bailout se bachne ka koi rasta hi nahi bachta —
- * "useSearchParams() should be wrapped in a suspense boundary at /login",
- * aur prerender wahin ruk jaata hai. Boundary ka matlab tabhi hai jab
- * fallback iss hook ko chhuye hi na.
- *
- * Dev me ye kabhi nahi dikhta (wahan har route on-demand render hota hai) —
- * sirf `next build` par phatta hai.
+ * Yahan pehle ek "session key match nahi kar rahi" wala banner tha, jo
+ * `?error=server-config` par dikhta tha. Ab frontend signature verify karta
+ * hi nahi (lib/auth.ts dekho), isliye wo haalat ban hi nahi sakti — banner
+ * ke saath `useSearchParams` bhi gaya, aur uske saath wo Suspense boundary
+ * bhi jo prerender todti thi.
  */
 export default function LoginPage() {
-  return <LoginForm />
-}
-
-function ServerConfigBanner() {
-  /* Proxy `?error=server-config` lagata hai jab token verify na ho paye —
-     dekho src/proxy.ts. */
-  const configError = useSearchParams()?.get('error') === 'server-config'
-  if (!configError) return null
-
-  /* Server config toota ho to user ko saaf batao.
-     Iske bina ye haalat ekdum jhooti dikhti hai: password sahi hai,
-     "Welcome" toast bhi aata hai, aur phir chup-chaap wahi login page —
-     jaise kuch hua hi na ho. Log server par hi rehte hain, isliye screen
-     par ek line honi chahiye. */
-  return (
-    <div className="mb-6 rounded-xl border-2 border-amber-200 bg-amber-50 p-4">
-      <p className="text-sm font-semibold text-amber-800">Can&apos;t complete sign-in</p>
-      <p className="text-xs text-amber-700 mt-1">
-        Your password is correct, but this site&apos;s session key doesn&apos;t match the
-        server&apos;s — which is why you land back here right after signing in. This is a
-        deployment problem, not a problem with your account: the frontend&apos;s{' '}
-        <code>JWT_SECRET</code>{' '}
-        must match the backend&apos;s exactly.
-      </p>
-    </div>
-  )
-}
-
-function LoginForm() {
   const router = useRouter()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -139,20 +99,6 @@ function LoginForm() {
           <div className="card p-8">
             <h1 className="text-2xl font-bold text-gray-900 mb-1">Welcome back 👋</h1>
             <p className="text-gray-500 mb-8">Sign in to your Oratrics account to continue</p>
-
-            {/* Server config toota ho to user ko saaf batao.
-                Iske bina ye haalat ekdum jhooti dikhti hai: password sahi
-                hai, "Welcome" toast bhi aata hai, aur phir chup-chaap wahi
-                login page — jaise kuch hua hi na ho. Log server par hi
-                rehte hain, isliye screen par ek line honi chahiye.
-                Proxy ye ?error=server-config lagata hai (src/proxy.ts). */}
-            {/* `fallback={null}` — banner ke aane me ek frame lag jaye to
-                koi farq nahi padta, lekin uske upar ka poora form iss
-                boundary ke bahar hai, isliye wo HTML me prerender hota
-                rehta hai. */}
-            <Suspense fallback={null}>
-              <ServerConfigBanner />
-            </Suspense>
 
             <form onSubmit={handleLogin} className="space-y-5">
               <div>
