@@ -7,26 +7,54 @@ import { Mic, Eye, EyeOff, Loader2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 
 /**
- * `useSearchParams` ke liye Suspense boundary zaroori hai.
+ * Banner ALAG component hai, aur Suspense sirf ISKE aas-paas hai.
  *
- * Ye page static prerender hota hai, aur us soorat me Next production build
- * ko phenk deta hai: "Missing Suspense boundary with useSearchParams".
- * Dev me ye dikhta hi nahi (wahan har route on-demand render hota hai),
- * isliye bina boundary ke sab theek lagta hai aur build par pata chalta hai.
+ * `useSearchParams` prerender ke waqt apne sabse kareebi Suspense boundary
+ * TAK ka poora tree client-side render par dhakel deta hai. Isliye hook
+ * utne hi chhote hisse me hona chahiye jitna zaroori ho — pura login form
+ * boundary ke andar aa gaya to wo HTML me aana hi band ho jaata.
+ *
+ * Pehli koshish me poora `LoginForm` wrap kiya tha, aur fallback bhi wahi
+ * `<LoginForm />` tha. Wo build hi tod deta hai: fallback khud bhi to yahi
+ * hook chalaata hai, yani bailout se bachne ka koi rasta hi nahi bachta —
+ * "useSearchParams() should be wrapped in a suspense boundary at /login",
+ * aur prerender wahin ruk jaata hai. Boundary ka matlab tabhi hai jab
+ * fallback iss hook ko chhuye hi na.
+ *
+ * Dev me ye kabhi nahi dikhta (wahan har route on-demand render hota hai) —
+ * sirf `next build` par phatta hai.
  */
 export default function LoginPage() {
+  return <LoginForm />
+}
+
+function ServerConfigBanner() {
+  /* Proxy `?error=server-config` lagata hai jab token verify na ho paye —
+     dekho src/proxy.ts. */
+  const configError = useSearchParams()?.get('error') === 'server-config'
+  if (!configError) return null
+
+  /* Server config toota ho to user ko saaf batao.
+     Iske bina ye haalat ekdum jhooti dikhti hai: password sahi hai,
+     "Welcome" toast bhi aata hai, aur phir chup-chaap wahi login page —
+     jaise kuch hua hi na ho. Log server par hi rehte hain, isliye screen
+     par ek line honi chahiye. */
   return (
-    <Suspense fallback={<LoginForm />}>
-      <LoginForm />
-    </Suspense>
+    <div className="mb-6 rounded-xl border-2 border-amber-200 bg-amber-50 p-4">
+      <p className="text-sm font-semibold text-amber-800">Can&apos;t complete sign-in</p>
+      <p className="text-xs text-amber-700 mt-1">
+        Your password is correct, but this site&apos;s session key doesn&apos;t match the
+        server&apos;s — which is why you land back here right after signing in. This is a
+        deployment problem, not a problem with your account: the frontend&apos;s{' '}
+        <code>JWT_SECRET</code>{' '}
+        must match the backend&apos;s exactly.
+      </p>
+    </div>
   )
 }
 
 function LoginForm() {
   const router = useRouter()
-  /* Proxy `?error=server-config` lagata hai jab token verify na ho paye —
-     dekho src/proxy.ts. */
-  const configError = useSearchParams()?.get('error') === 'server-config'
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -118,17 +146,13 @@ function LoginForm() {
                 login page — jaise kuch hua hi na ho. Log server par hi
                 rehte hain, isliye screen par ek line honi chahiye.
                 Proxy ye ?error=server-config lagata hai (src/proxy.ts). */}
-            {configError && (
-              <div className="mb-6 rounded-xl border-2 border-amber-200 bg-amber-50 p-4">
-                <p className="text-sm font-semibold text-amber-800">Sign-in poora nahi ho pa raha</p>
-                <p className="text-xs text-amber-700 mt-1">
-                  Aapka password sahi hai, lekin server ki session key match nahi kar rahi —
-                  isliye login ke turant baad aap yahin wapas aa jaate hain. Ye account ka nahi,
-                  deployment ka masla hai: frontend ka <code>JWT_SECRET</code> backend wale se
-                  hu-ba-hu milna chahiye.
-                </p>
-              </div>
-            )}
+            {/* `fallback={null}` — banner ke aane me ek frame lag jaye to
+                koi farq nahi padta, lekin uske upar ka poora form iss
+                boundary ke bahar hai, isliye wo HTML me prerender hota
+                rehta hai. */}
+            <Suspense fallback={null}>
+              <ServerConfigBanner />
+            </Suspense>
 
             <form onSubmit={handleLogin} className="space-y-5">
               <div>
