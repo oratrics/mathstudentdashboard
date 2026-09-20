@@ -1,13 +1,32 @@
 'use client'
 
-import { useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { Suspense, useState } from 'react'
+import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { Mic, Eye, EyeOff, Loader2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 
+/**
+ * `useSearchParams` ke liye Suspense boundary zaroori hai.
+ *
+ * Ye page static prerender hota hai, aur us soorat me Next production build
+ * ko phenk deta hai: "Missing Suspense boundary with useSearchParams".
+ * Dev me ye dikhta hi nahi (wahan har route on-demand render hota hai),
+ * isliye bina boundary ke sab theek lagta hai aur build par pata chalta hai.
+ */
 export default function LoginPage() {
+  return (
+    <Suspense fallback={<LoginForm />}>
+      <LoginForm />
+    </Suspense>
+  )
+}
+
+function LoginForm() {
   const router = useRouter()
+  /* Proxy `?error=server-config` lagata hai jab token verify na ho paye —
+     dekho src/proxy.ts. */
+  const configError = useSearchParams()?.get('error') === 'server-config'
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -29,7 +48,8 @@ export default function LoginPage() {
       }
       const role = data.user.role
       toast.success(`Welcome, ${data.user.name}!`)
-      if (role === 'super_admin') router.push('/admin')
+      if (role === 'head_admin') router.push('/head-admin')
+      else if (role === 'super_admin') router.push('/admin')
       else if (role === 'teacher') router.push('/teacher')
       else if (role === 'creator') router.push('/creator')
       else router.push('/dashboard')
@@ -91,6 +111,24 @@ export default function LoginPage() {
           <div className="card p-8">
             <h1 className="text-2xl font-bold text-gray-900 mb-1">Welcome back 👋</h1>
             <p className="text-gray-500 mb-8">Sign in to your Oratrics account to continue</p>
+
+            {/* Server config toota ho to user ko saaf batao.
+                Iske bina ye haalat ekdum jhooti dikhti hai: password sahi
+                hai, "Welcome" toast bhi aata hai, aur phir chup-chaap wahi
+                login page — jaise kuch hua hi na ho. Log server par hi
+                rehte hain, isliye screen par ek line honi chahiye.
+                Proxy ye ?error=server-config lagata hai (src/proxy.ts). */}
+            {configError && (
+              <div className="mb-6 rounded-xl border-2 border-amber-200 bg-amber-50 p-4">
+                <p className="text-sm font-semibold text-amber-800">Sign-in poora nahi ho pa raha</p>
+                <p className="text-xs text-amber-700 mt-1">
+                  Aapka password sahi hai, lekin server ki session key match nahi kar rahi —
+                  isliye login ke turant baad aap yahin wapas aa jaate hain. Ye account ka nahi,
+                  deployment ka masla hai: frontend ka <code>JWT_SECRET</code> backend wale se
+                  hu-ba-hu milna chahiye.
+                </p>
+              </div>
+            )}
 
             <form onSubmit={handleLogin} className="space-y-5">
               <div>

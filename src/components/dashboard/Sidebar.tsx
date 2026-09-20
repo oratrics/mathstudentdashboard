@@ -6,18 +6,23 @@ import { usePathname, useRouter } from 'next/navigation'
 import {
   Mic, LayoutDashboard, FileText, Users, BarChart3,
   LogOut, Clock, CheckCircle2, Menu, X, PlusCircle, Trophy,
-  Megaphone, ClipboardCheck
+  Megaphone, ClipboardCheck, ShieldCheck, KeyRound
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { cn } from '@/lib/utils'
+import type { UserRole } from '@/lib/auth'
 
 interface SidebarProps {
-  role: 'super_admin' | 'creator' | 'teacher'
+  role: UserRole
   name: string
   email: string
 }
 
-const navItems = {
+const navItems: Record<UserRole, { href: string; label: string; icon: typeof Users }[]> = {
+  head_admin: [
+    { href: '/head-admin', label: 'Team & Access', icon: ShieldCheck },
+    { href: '/head-admin/account', label: 'My Login', icon: KeyRound },
+  ],
   super_admin: [
     { href: '/admin', label: 'Dashboard', icon: LayoutDashboard },
     { href: '/admin/users', label: 'Users', icon: Users },
@@ -43,10 +48,19 @@ const navItems = {
   ],
 }
 
-const roleLabel = {
+const roleLabel: Record<UserRole, string> = {
+  head_admin: 'Head Admin',
   super_admin: 'Super Admin',
   creator: 'Creator',
   teacher: 'Teacher',
+}
+
+/** Har role ka "ghar" — logo par click karne aur redirect dono ke liye. */
+const homeFor: Record<UserRole, string> = {
+  head_admin: '/head-admin',
+  super_admin: '/admin',
+  creator: '/creator',
+  teacher: '/teacher',
 }
 
 export default function Sidebar({ role, name }: SidebarProps) {
@@ -69,7 +83,7 @@ export default function Sidebar({ role, name }: SidebarProps) {
     <div className="flex flex-col h-full">
       <div className={cn('border-b border-gray-100', compact ? 'p-3 flex justify-center' : 'p-5')}>
         <div className="flex items-center gap-2">
-          <Link href={`/${role === 'super_admin' ? 'admin' : role}`} className="w-9 h-9 rounded-xl gradient-primary flex items-center justify-center flex-shrink-0" title="Home">
+          <Link href={homeFor[role] || '/dashboard'} className="w-9 h-9 rounded-xl gradient-primary flex items-center justify-center flex-shrink-0" title="Home">
             <Mic className="w-4 h-4 text-white" />
           </Link>
           {!compact && (
@@ -98,7 +112,7 @@ export default function Sidebar({ role, name }: SidebarProps) {
       <nav className={cn('flex-1 space-y-1 overflow-y-auto', compact ? 'p-2' : 'p-4')}>
         {items.map((item) => {
           const Icon = item.icon
-          const isRoot = item.href === '/admin' || item.href === '/creator' || item.href === '/teacher'
+          const isRoot = Object.values(homeFor).includes(item.href)
           const active = pathname === item.href || (!isRoot && pathname.startsWith(item.href))
           if (compact) {
             return (

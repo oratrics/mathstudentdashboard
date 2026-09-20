@@ -139,14 +139,20 @@ export default function AdminUsersPage() {
             onChange={(e) => setSearch(e.target.value)}
           />
         </div>
-        <select
-          className="input-field py-2.5 w-full sm:w-44"
-          value={roleFilter}
-          onChange={(e) => setRoleFilter(e.target.value)}
-        >
-          <option value="">All Roles</option>
-          {ROLES.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
-        </select>
+        {/* Width wrapper par, select par nahi — `.input-field` globals.css me
+            plain CSS `width: 100%` hai (kisi Tailwind layer me nahi), isliye
+            wo `sm:w-44` ko cascade me haraa deta tha: select poori row le
+            leta aur search box uske bagal me nichud kar 35px ka reh jaata. */}
+        <div className="w-full sm:w-44 sm:flex-shrink-0">
+          <select
+            className="input-field py-2.5"
+            value={roleFilter}
+            onChange={(e) => setRoleFilter(e.target.value)}
+          >
+            <option value="">All Roles</option>
+            {ROLES.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
+          </select>
+        </div>
       </div>
 
       <div className="card overflow-hidden">
