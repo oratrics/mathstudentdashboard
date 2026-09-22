@@ -2,8 +2,8 @@
 
 import { useState, useEffect, useRef } from 'react'
 import {
-  BookOpen, Clock, Star, CheckCircle2, XCircle, Share2, RotateCcw,
-  Loader2, Trophy, Download, Award, Target, Zap, AlertTriangle,
+  Clock, Star, CheckCircle2, XCircle, Share2, RotateCcw,
+  Loader2, Trophy, Download, Target, Zap, AlertTriangle,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import VisualQuestion from './VisualQuestion'
@@ -170,9 +170,7 @@ export default function PublicWorksheetSolver({ worksheet }: { worksheet: Worksh
       <div className="min-h-screen flex items-center justify-center p-6" style={{ background: 'linear-gradient(135deg, #667eea22 0%, #764ba222 100%)' }}>
         <div className="w-full max-w-md">
           <div className="card p-8 text-center mb-6">
-            <div className="w-16 h-16 rounded-2xl gradient-primary flex items-center justify-center mx-auto mb-4">
-              <BookOpen className="w-8 h-8 text-white" />
-            </div>
+            <img src="/oratricsmathx.png" alt="Oratrics MathX" className="h-14 w-auto max-w-[75%] object-contain mx-auto mb-4" />
             <h1 className="text-2xl font-extrabold text-gray-900 mb-1">{worksheet.title}</h1>
             <p className="text-gray-500 text-sm mb-4">
               {gradeLabel(worksheet.grade)} • {worksheet.subject}
@@ -234,9 +232,7 @@ export default function PublicWorksheetSolver({ worksheet }: { worksheet: Worksh
         <div className="sticky top-0 z-40 bg-white border-b border-gray-100 shadow-sm">
           <div className="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-lg gradient-primary flex items-center justify-center">
-                <BookOpen className="w-4 h-4 text-white" />
-              </div>
+              <img src="/oratricsmathx.png" alt="Oratrics MathX" className="h-7 w-auto object-contain" />
               <div>
                 <div className="font-bold text-gray-900 text-sm leading-tight">{worksheet.title}</div>
                 <div className="text-xs text-gray-400">Hello, {studentName}! 👋</div>
@@ -338,7 +334,7 @@ export default function PublicWorksheetSolver({ worksheet }: { worksheet: Worksh
             {/* Header */}
             <div className={`bg-gradient-to-r ${info.bg} p-6 text-center border-b ${info.border}`}>
               <div className="flex items-center justify-center gap-2 mb-1">
-                <Award className="w-5 h-5" style={{ color: info.color }} />
+                <img src="/oratricsmathx.png" alt="Oratrics MathX" className="h-5 w-auto object-contain" />
                 <span className="text-xs font-bold uppercase tracking-widest" style={{ color: info.color }}>
                   Oratrics Work Sheet — Report Card
                 </span>

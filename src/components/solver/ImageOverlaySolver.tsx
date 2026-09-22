@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect, useRef } from 'react'
-import { BookOpen, Clock, Loader2, CheckCircle2, XCircle, RotateCcw, Share2, Trophy, Award, Zap, ChevronLeft, ChevronRight, ChevronDown, Download, AlertTriangle } from 'lucide-react'
+import { BookOpen, Clock, Loader2, CheckCircle2, XCircle, RotateCcw, Share2, Trophy, Zap, ChevronLeft, ChevronRight, ChevronDown, Download, AlertTriangle } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { IOverlayField, IOverlayPage } from '@/models/Worksheet'
 import FormulaField from './FormulaField'
@@ -617,7 +617,7 @@ export default function ImageOverlaySolver({ worksheet, preview = false }: Solve
           <div className={`card overflow-hidden border-2 ${info.border}`}>
             <div className={`bg-gradient-to-r ${info.bg} p-6 text-center border-b ${info.border}`}>
               <div className="flex items-center justify-center gap-2 mb-1">
-                <Award className="w-4 h-4" style={{ color: info.color }} />
+                <img src="/oratricsmathx.png" alt="Oratrics MathX" className="h-5 w-auto object-contain" />
                 <span className="text-xs font-bold uppercase tracking-widest" style={{ color: info.color }}>Oratrics Work Sheet — Report Card</span>
               </div>
               <div className="text-5xl mb-2">{info.emoji}</div>
