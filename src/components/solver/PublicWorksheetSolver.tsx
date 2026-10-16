@@ -1,13 +1,15 @@
 'use client'
 
 import { useState, useEffect, useRef } from 'react'
+import { motion } from 'framer-motion'
 import {
-  Clock, Star, CheckCircle2, XCircle, Share2, RotateCcw,
-  Loader2, Trophy, Download, Target, Zap, AlertTriangle,
+  Clock, CheckCircle2, XCircle, Share2, RotateCcw,
+  Loader2, Trophy, Download, Target, Zap, AlertTriangle, Sparkles, ArrowRight,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import VisualQuestion from './VisualQuestion'
 import { IQuestion } from '@/models/Worksheet'
+import { cn } from '@/lib/utils'
 
 interface Worksheet {
   _id: string
@@ -167,33 +169,46 @@ export default function PublicWorksheetSolver({ worksheet }: { worksheet: Worksh
   // ── PHASE 1: Name Entry ──
   if (phase === 'enter') {
     return (
-      <div className="min-h-screen flex items-center justify-center p-6" style={{ background: 'linear-gradient(135deg, #667eea22 0%, #764ba222 100%)' }}>
-        <div className="w-full max-w-md">
-          <div className="card p-8 text-center mb-6">
-            <img src="/oratricsmathx.png" alt="Oratrics MathX" className="h-14 w-auto max-w-[75%] object-contain mx-auto mb-4" />
-            <h1 className="text-2xl font-extrabold text-gray-900 mb-1">{worksheet.title}</h1>
+      <div className="relative min-h-screen flex items-center justify-center p-6 overflow-hidden"
+        style={{ background: 'linear-gradient(135deg, #EEF2FF 0%, #FDF4FF 50%, #FFF7ED 100%)' }}>
+        {/* Decorative floating blobs */}
+        <div className="blob w-72 h-72 -top-10 -left-10" style={{ background: '#818CF8' }} />
+        <div className="blob w-80 h-80 top-1/3 -right-16" style={{ background: '#F0ABFC', animationDelay: '-4s' }} />
+        <div className="blob w-64 h-64 bottom-0 left-1/4" style={{ background: '#FDBA74', animationDelay: '-8s' }} />
+
+        <motion.div
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.4, ease: 'easeOut' }}
+          className="relative z-10 w-full max-w-md"
+        >
+          <div className="card p-8 text-center mb-5 backdrop-blur-sm bg-white/90 shadow-xl border-white/60">
+            <img src="/oratricsmathx.png" alt="Oratrics MathX" className="h-14 w-auto max-w-[75%] object-contain mx-auto mb-5" />
+            <h1 className="text-2xl font-extrabold text-gray-900 mb-1.5 leading-tight">{worksheet.title}</h1>
             <p className="text-gray-500 text-sm mb-4">
               {gradeLabel(worksheet.grade)} • {worksheet.subject}
               {worksheet.topic ? ` • ${worksheet.topic}` : ''}
             </p>
-            <div className="flex items-center justify-center gap-4 text-sm flex-wrap">
-              <span className="badge badge-blue">{worksheet.questions.length} Questions</span>
+            <div className="flex items-center justify-center gap-2.5 text-sm flex-wrap">
+              <span className="badge badge-blue">✏️ {worksheet.questions.length} Questions</span>
               <span className="badge badge-purple">
                 {diffEmoji[worksheet.difficulty as keyof typeof diffEmoji]} {worksheet.difficulty}
               </span>
               {worksheet.estimatedTime && (
-                <span className="flex items-center gap-1 text-gray-500">
-                  <Clock className="w-3.5 h-3.5" /> ~{worksheet.estimatedTime} mins
+                <span className="badge" style={{ background: '#F0FDF4', color: '#15803D' }}>
+                  <Clock className="w-3 h-3 mr-1" /> ~{worksheet.estimatedTime} mins
                 </span>
               )}
             </div>
             {worksheet.description && (
-              <p className="text-gray-400 text-sm mt-4 bg-gray-50 rounded-xl p-3">{worksheet.description}</p>
+              <p className="text-gray-500 text-sm mt-4 bg-gray-50 rounded-xl p-3 leading-relaxed">{worksheet.description}</p>
             )}
           </div>
 
-          <div className="card p-6">
-            <h2 className="font-bold text-gray-900 mb-4 text-center">Enter your name to begin 🎯</h2>
+          <div className="card p-6 backdrop-blur-sm bg-white/90 shadow-xl border-white/60">
+            <h2 className="font-bold text-gray-900 mb-4 text-center flex items-center justify-center gap-1.5">
+              <Sparkles className="w-4 h-4 text-amber-500" /> Enter your name to begin
+            </h2>
             <input
               type="text"
               className="input-field text-center text-base font-semibold mb-4"
@@ -212,78 +227,92 @@ export default function PublicWorksheetSolver({ worksheet }: { worksheet: Worksh
             <button
               onClick={() => setPhase('solving')}
               disabled={!studentName.trim()}
-              className="btn-primary w-full py-3.5 text-base flex items-center justify-center gap-2 disabled:opacity-50"
+              className="btn-primary w-full py-3.5 text-base flex items-center justify-center gap-2 disabled:opacity-50 disabled:translate-y-0 group"
             >
-              Start Worksheet 🚀
+              Start Worksheet
+              <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
             </button>
             <p className="text-[11px] text-gray-400 text-center mt-3">
               Your name will be shared with your teacher.
             </p>
           </div>
-        </div>
+        </motion.div>
       </div>
     )
   }
 
   // ── PHASE 2: Solving ──
   if (phase === 'solving') {
+    const allDone = answered === worksheet.questions.length
     return (
-      <div className="min-h-screen bg-gray-50">
-        <div className="sticky top-0 z-40 bg-white border-b border-gray-100 shadow-sm">
-          <div className="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <img src="/oratricsmathx.png" alt="Oratrics MathX" className="h-7 w-auto object-contain" />
-              <div>
-                <div className="font-bold text-gray-900 text-sm leading-tight">{worksheet.title}</div>
+      <div className="min-h-screen" style={{ background: 'linear-gradient(180deg, #F5F7FF 0%, #F8FAFC 220px)' }}>
+        <div className="sticky top-0 z-40 bg-white/95 backdrop-blur-sm border-b border-gray-100 shadow-sm">
+          <div className="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <img src="/oratricsmathx.png" alt="Oratrics MathX" className="h-7 w-auto object-contain flex-shrink-0" />
+              <div className="min-w-0">
+                <div className="font-bold text-gray-900 text-sm leading-tight truncate">{worksheet.title}</div>
                 <div className="text-xs text-gray-400">Hello, {studentName}! 👋</div>
               </div>
             </div>
-            <div className="flex items-center gap-4">
-              <div className="flex items-center gap-1.5 text-sm text-gray-500">
-                <Clock className="w-4 h-4" />
+            <div className="flex items-center gap-3 flex-shrink-0">
+              <div className="flex items-center gap-1.5 text-sm text-gray-500 bg-gray-50 rounded-full px-2.5 py-1">
+                <Clock className="w-3.5 h-3.5" />
                 <span className="font-mono font-semibold">{formatTime(elapsed)}</span>
               </div>
-              <div className="text-sm font-semibold text-gray-700">
-                <span className="text-indigo-600">{answered}</span>/{worksheet.questions.length}
+              <div className="text-sm font-bold text-gray-700 bg-indigo-50 rounded-full px-2.5 py-1">
+                <span className="text-indigo-600">{answered}</span>
+                <span className="text-gray-400">/{worksheet.questions.length}</span>
               </div>
             </div>
           </div>
-          <div className="h-1.5 bg-gray-100">
-            <div
-              className="h-full gradient-primary transition-all duration-300"
-              style={{ width: `${(answered / worksheet.questions.length) * 100}%` }}
+          <div className="h-2 bg-gray-100 overflow-hidden">
+            <motion.div
+              className={cn('h-full', allDone ? 'bg-green-500' : 'progress-shimmer')}
+              initial={{ width: 0 }}
+              animate={{ width: `${(answered / worksheet.questions.length) * 100}%` }}
+              transition={{ duration: 0.35, ease: 'easeOut' }}
             />
           </div>
         </div>
 
         <div className="max-w-3xl mx-auto px-4 py-6 space-y-5">
           {worksheet.questions.map((q: IQuestion, i: number) => (
-            <VisualQuestion
+            <motion.div
               key={q.id}
-              question={q}
-              index={i}
-              answer={answers[q.id] || ''}
-              onChange={val => setAnswers(prev => ({ ...prev, [q.id]: val }))}
-              submitted={false}
-              showResult={false}
-            />
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.3, delay: Math.min(i * 0.05, 0.4) }}
+            >
+              <VisualQuestion
+                question={q}
+                index={i}
+                answer={answers[q.id] || ''}
+                onChange={val => setAnswers(prev => ({ ...prev, [q.id]: val }))}
+                submitted={false}
+                showResult={false}
+              />
+            </motion.div>
           ))}
 
-          <div className="card p-6 text-center">
-            <p className="text-gray-500 text-sm mb-4">
-              {answered < worksheet.questions.length
-                ? `${worksheet.questions.length - answered} questions remaining`
+          <div className={cn(
+            'card p-6 text-center transition-colors',
+            allDone ? 'border-green-300 bg-green-50/40' : ''
+          )}>
+            <p className="text-gray-600 text-sm mb-4 font-medium">
+              {!allDone
+                ? `${worksheet.questions.length - answered} question${worksheet.questions.length - answered === 1 ? '' : 's'} remaining`
                 : '✅ All questions answered! Ready to submit?'}
             </p>
             <button
               onClick={handleSubmit}
               disabled={submitting}
-              className="btn-primary text-base px-10 py-3.5 flex items-center justify-center gap-2 mx-auto"
+              className="btn-primary text-base px-10 py-3.5 flex items-center justify-center gap-2 mx-auto disabled:opacity-70"
             >
               {submitting ? <Loader2 className="w-5 h-5 animate-spin" /> : '🎯'}
               {submitting ? 'Submitting...' : 'Submit Worksheet'}
             </button>
-            {answered < worksheet.questions.length && (
+            {!allDone && (
               <p className="text-xs text-gray-400 mt-2">You can submit with unanswered questions</p>
             )}
           </div>
@@ -311,11 +340,16 @@ export default function PublicWorksheetSolver({ worksheet }: { worksheet: Worksh
 
     return (
       <div className="min-h-screen bg-gray-50 py-8 px-4">
-        <div className="max-w-2xl mx-auto space-y-5 report-print-area">
+        <motion.div
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.35, ease: 'easeOut' }}
+          className="max-w-2xl mx-auto space-y-5 report-print-area"
+        >
 
           {/* ── Celebration Banner (85%+) ── */}
           {isExcellent && (
-            <div className="card p-5 text-center bg-gradient-to-r from-yellow-400 to-amber-500 border-0 text-white overflow-hidden relative">
+            <div className="card p-5 text-center bg-gradient-to-r from-yellow-400 to-amber-500 border-0 text-white overflow-hidden relative shadow-lg shadow-amber-200">
               <div className="text-4xl mb-2 animate-bounce">🎉</div>
               <h2 className="text-xl font-extrabold mb-1">Congratulations, {result.studentName}!</h2>
               <p className="text-yellow-100 text-sm">
@@ -492,7 +526,7 @@ export default function PublicWorksheetSolver({ worksheet }: { worksheet: Worksh
               <p className="text-xs text-indigo-400 mt-1">Share your report card with your teacher</p>
             </div>
           )}
-        </div>
+        </motion.div>
       </div>
     )
   }

@@ -19,7 +19,13 @@ function EmojiDisplay({ emoji, count, size = 'text-3xl' }: { emoji: string; coun
   return (
     <div className="flex flex-wrap gap-2 justify-center my-3">
       {Array.from({ length: count }).map((_, i) => (
-        <span key={i} className={`${size} select-none`}>{emoji}</span>
+        <span
+          key={i}
+          className={`${size} select-none pop-in`}
+          style={{ animationDelay: `${Math.min(i * 0.04, 0.6)}s` }}
+        >
+          {emoji}
+        </span>
       ))}
     </div>
   )
@@ -45,21 +51,26 @@ export default function VisualQuestion({ question, index, answer, onChange, subm
   }
 
   const border = submitted && showResult
-    ? isCorrect ? 'border-green-400 shadow-green-100' : 'border-red-400 shadow-red-100'
-    : 'border-gray-200 hover:border-indigo-300'
+    ? isCorrect ? 'border-green-400 shadow-md shadow-green-100' : 'border-red-400 shadow-md shadow-red-100'
+    : 'border-transparent hover:border-indigo-200 hover:shadow-md'
 
   return (
     <div
-      className={cn('rounded-2xl border-2 shadow-sm overflow-hidden transition-all', border)}
+      className={cn('rounded-3xl border-2 shadow-sm overflow-hidden transition-all duration-200', border)}
       style={{ background: bg }}
     >
       {/* Question header */}
       <div className="px-5 pt-5 pb-3">
         <div className="flex items-start gap-3 mb-1">
-          <span className="w-7 h-7 rounded-full gradient-primary text-white text-xs font-bold flex items-center justify-center flex-shrink-0 mt-0.5">
+          <span className="w-8 h-8 rounded-full gradient-primary text-white text-sm font-bold flex items-center justify-center flex-shrink-0 mt-0.5 shadow-sm shadow-indigo-300/50">
             {index + 1}
           </span>
-          <p className="text-base font-semibold text-gray-800 leading-relaxed">{question.instruction}</p>
+          <p className="text-base font-semibold text-gray-800 leading-relaxed pt-0.5">{question.instruction}</p>
+          {question.points ? (
+            <span className="ml-auto flex-shrink-0 text-[11px] font-bold text-indigo-400 bg-white/70 rounded-full px-2 py-0.5 mt-0.5">
+              {question.points} pt{question.points === 1 ? '' : 's'}
+            </span>
+          ) : null}
         </div>
       </div>
 
@@ -74,7 +85,7 @@ export default function VisualQuestion({ question, index, answer, onChange, subm
                 type="number"
                 min={0} max={99}
                 disabled={submitted}
-                className="w-24 h-14 text-center text-3xl font-extrabold border-2 border-gray-300 rounded-xl focus:border-indigo-500 focus:outline-none bg-white"
+                className="w-24 h-14 text-center text-3xl font-extrabold border-2 border-gray-300 rounded-xl focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100 focus:outline-none bg-white transition-all shadow-sm"
                 value={answer}
                 onChange={e => onChange(e.target.value)}
                 placeholder="?"
@@ -97,10 +108,10 @@ export default function VisualQuestion({ question, index, answer, onChange, subm
                   disabled={submitted}
                   onClick={() => onChange(opt)}
                   className={cn(
-                    'flex flex-col items-center gap-1.5 p-3 rounded-2xl border-2 transition-all',
-                    selected && !submitted ? 'border-indigo-500 bg-indigo-50 scale-105' : '',
-                    !selected && !submitted ? 'border-gray-200 bg-white hover:border-indigo-300 hover:scale-105' : '',
-                    optCorrect && submitted ? 'border-green-500 bg-green-50' : '',
+                    'flex flex-col items-center gap-1.5 p-3 rounded-2xl border-2 transition-all duration-150',
+                    selected && !submitted ? 'border-indigo-500 bg-indigo-50 scale-105 shadow-md shadow-indigo-100' : '',
+                    !selected && !submitted ? 'border-gray-200 bg-white hover:border-indigo-300 hover:scale-105 hover:shadow-sm active:scale-95' : '',
+                    optCorrect && submitted ? 'border-green-500 bg-green-50 shadow-sm shadow-green-100' : '',
                     optWrong ? 'border-red-400 bg-red-50' : '',
                     !selected && !optCorrect && submitted ? 'border-gray-200 bg-white opacity-60' : '',
                   )}
@@ -137,10 +148,10 @@ export default function VisualQuestion({ question, index, answer, onChange, subm
                     disabled={submitted}
                     onClick={() => onChange(opt)}
                     className={cn(
-                      'py-4 rounded-2xl border-2 font-extrabold text-lg transition-all',
+                      'py-4 rounded-2xl border-2 font-extrabold text-lg transition-all duration-150',
                       opt === 'True' ? 'text-green-700' : 'text-red-600',
                       selected && !submitted ? 'border-indigo-500 bg-white scale-105 shadow-md' : '',
-                      !selected && !submitted ? 'border-gray-200 bg-white hover:scale-105' : '',
+                      !selected && !submitted ? 'border-gray-200 bg-white hover:scale-105 hover:border-indigo-200 active:scale-95' : '',
                       optCorrect && submitted ? (opt === 'True' ? 'border-green-500 bg-green-50' : 'border-green-500 bg-green-50') : '',
                       optWrong ? 'border-red-400 bg-red-50' : '',
                       !selected && !optCorrect && submitted ? 'opacity-50' : '',
@@ -168,9 +179,9 @@ export default function VisualQuestion({ question, index, answer, onChange, subm
                   disabled={submitted}
                   onClick={() => onChange(opt)}
                   className={cn(
-                    'w-full text-left px-4 py-3 rounded-xl border-2 font-medium transition-all flex items-center gap-3',
-                    selected && !submitted ? 'border-indigo-500 bg-indigo-50' : '',
-                    !selected && !submitted ? 'border-gray-200 bg-white hover:border-indigo-300' : '',
+                    'w-full text-left px-4 py-3 rounded-xl border-2 font-medium transition-all duration-150 flex items-center gap-3',
+                    selected && !submitted ? 'border-indigo-500 bg-indigo-50 shadow-sm' : '',
+                    !selected && !submitted ? 'border-gray-200 bg-white hover:border-indigo-300 hover:bg-indigo-50/30 active:scale-[0.99]' : '',
                     optCorrect && submitted ? 'border-green-500 bg-green-50' : '',
                     optWrong ? 'border-red-400 bg-red-50' : '',
                     !selected && !optCorrect && submitted ? 'border-gray-200 bg-white opacity-60' : '',
@@ -200,7 +211,7 @@ export default function VisualQuestion({ question, index, answer, onChange, subm
                       disabled={submitted}
                       value={answer}
                       onChange={e => onChange(e.target.value)}
-                      className="w-16 h-12 text-center text-xl font-extrabold border-b-4 border-indigo-500 bg-transparent focus:outline-none"
+                      className="w-16 h-12 text-center text-xl font-extrabold border-b-4 border-indigo-500 bg-transparent focus:outline-none focus:border-purple-500 transition-colors"
                       placeholder="?"
                     />
                   )}
