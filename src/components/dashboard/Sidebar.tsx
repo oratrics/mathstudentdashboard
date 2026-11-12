@@ -6,7 +6,10 @@ import { usePathname, useRouter } from 'next/navigation'
 import {
   Mic, LayoutDashboard, FileText, Users, BarChart3,
   LogOut, Clock, CheckCircle2, Menu, X, PlusCircle, Trophy,
-  Megaphone, ClipboardCheck, ShieldCheck, KeyRound
+  Megaphone, ClipboardCheck, ShieldCheck, KeyRound,
+  MessageCircleQuestion, Dumbbell, BookMarked, ImagePlus, MessagesSquare,
+  NotebookPen, Timer, Award, Layers, CalendarCheck2, GitBranch, Swords, PenTool,
+  BookOpen
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { cn } from '@/lib/utils'
@@ -27,6 +30,7 @@ const navItems: Record<UserRole, { href: string; label: string; icon: typeof Use
     { href: '/admin', label: 'Dashboard', icon: LayoutDashboard },
     { href: '/admin/users', label: 'Users', icon: Users },
     { href: '/admin/worksheets', label: 'All Worksheets', icon: FileText },
+    { href: '/admin/pyq', label: 'PYQ Bank', icon: BookMarked },
     { href: '/admin/speech', label: 'Speech Topics', icon: Megaphone },
     { href: '/admin/speech-submissions', label: 'Speech Reports', icon: ClipboardCheck },
     { href: '/admin/analytics', label: 'Analytics', icon: BarChart3 },
@@ -46,6 +50,23 @@ const navItems: Record<UserRole, { href: string; label: string; icon: typeof Use
     { href: '/teacher/speech-review', label: 'Speech Review', icon: Megaphone },
     { href: '/teacher/speech-submissions', label: 'Speech Reports', icon: ClipboardCheck },
   ],
+  student: [
+    { href: '/student/math-arena', label: 'Math Arena', icon: LayoutDashboard },
+    { href: '/student/math-arena/worksheets', label: 'Worksheets', icon: BookOpen },
+    { href: '/student/math-arena/progress', label: 'My Progress', icon: Award },
+    { href: '/student/math-arena/doubt-solver', label: 'Doubt Solver', icon: MessageCircleQuestion },
+    { href: '/student/math-arena/practice', label: 'Practice', icon: Dumbbell },
+    { href: '/student/math-arena/question-bank', label: 'Question Bank', icon: BookMarked },
+    { href: '/student/math-arena/upload-solve', label: 'Upload & Solve', icon: ImagePlus },
+    { href: '/student/math-arena/mistake-notebook', label: 'Mistake Notebook', icon: NotebookPen },
+    { href: '/student/math-arena/flashcards', label: 'Flashcards', icon: Layers },
+    { href: '/student/math-arena/daily-challenge', label: 'Daily Challenge', icon: CalendarCheck2 },
+    { href: '/student/math-arena/mock-test', label: 'Mock Test', icon: Timer },
+    { href: '/student/math-arena/goals', label: 'Goals & Skill Tree', icon: GitBranch },
+    { href: '/student/math-arena/duel', label: 'AI Duel', icon: Swords },
+    { href: '/student/math-arena/notebook', label: 'Notebook', icon: PenTool },
+    { href: '/student/math-arena/community', label: 'Community', icon: MessagesSquare },
+  ],
 }
 
 const roleLabel: Record<UserRole, string> = {
@@ -53,6 +74,7 @@ const roleLabel: Record<UserRole, string> = {
   super_admin: 'Super Admin',
   creator: 'Creator',
   teacher: 'Teacher',
+  student: 'Student',
 }
 
 /** Har role ka "ghar" — logo par click karne aur redirect dono ke liye. */
@@ -61,6 +83,7 @@ const homeFor: Record<UserRole, string> = {
   super_admin: '/admin',
   creator: '/creator',
   teacher: '/teacher',
+  student: '/student/math-arena',
 }
 
 export default function Sidebar({ role, name }: SidebarProps) {

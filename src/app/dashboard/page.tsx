@@ -13,5 +13,6 @@ export default async function DashboardRedirect() {
   if (user.role === 'super_admin') redirect('/admin')
   if (user.role === 'teacher') redirect('/teacher')
   if (user.role === 'creator') redirect('/creator')
+  if (user.role === 'student') redirect('/student/math-arena')
   redirect('/login')
 }

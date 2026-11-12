@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import path from "path";
 
 const securityHeaders = [
   { key: 'X-Frame-Options', value: 'DENY' },
@@ -27,6 +28,21 @@ const securityHeaders = [
 const API_URL = (process.env.BACKEND_URL || 'http://localhost:4000/worksheet').replace(/\/$/, '')
 
 const nextConfig: NextConfig = {
+  /**
+   * Next.js dev server (yahan tak ki HMR/static chunks bhi) by default sirf
+   * `localhost` se aane wali requests allow karta hai — koi dusra device
+   * (tablet, phone) same WiFi par bhi ho, to is laptop ke LAN IP se khola
+   * gaya page load to ho jaata hai par HMR/chunks 403 ho jaate hain, aur
+   * page silently tuta hua dikhta hai.
+   *
+   * Yahan sirf hostname chahiye (port/protocol nahi) — Next isi se match
+   * karta hai. DHCP se IP kabhi badal sakta hai: `ipconfig getifaddr en0`
+   * (Mac) se current LAN IP check karke yahan update karna.
+   */
+  allowedDevOrigins: ['192.168.18.62'],
+  turbopack: {
+    root: path.join(__dirname),
+  },
   serverExternalPackages: ['mongoose', 'pdf-parse'],
   images: {
     remotePatterns: [

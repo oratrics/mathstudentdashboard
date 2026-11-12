@@ -5,7 +5,7 @@ import { cookies } from 'next/headers'
  * badal sakta hai aur teeno neeche wale roles bana sakta hai.
  * Backend ki hierarchy: src/constants/roles.js → WORKSHEET_RANK.
  */
-export type UserRole = 'head_admin' | 'super_admin' | 'creator' | 'teacher'
+export type UserRole = 'head_admin' | 'super_admin' | 'creator' | 'teacher' | 'student'
 
 export interface JWTPayload {
   userId: string

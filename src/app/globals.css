@@ -43,6 +43,14 @@
     padding: 12mm !important;
     background: white;
   }
+  /* Browsers drop background colors/gradients by default when printing —
+     without this every colored banner, pill, and ring in the report comes
+     out as plain white, which is exactly the "not stylish" bug. */
+  body.printing-report .report-print-area,
+  body.printing-report .report-print-area * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
   body.printing-report .report-print-area .no-print,
   body.printing-report .report-print-area .no-print * { display: none !important; visibility: hidden !important; }
 }
@@ -128,6 +136,9 @@ body {
 ::-webkit-scrollbar-track { background: #F1F5F9; }
 ::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 3px; }
 ::-webkit-scrollbar-thumb:hover { background: #94A3B8; }
+
+.scrollbar-none { scrollbar-width: none; -ms-overflow-style: none; }
+.scrollbar-none::-webkit-scrollbar { display: none; width: 0; height: 0; }
 
 /* ── Playful worksheet-solver background blobs ───────────────────── */
 @keyframes blobFloat {

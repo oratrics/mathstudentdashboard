@@ -40,6 +40,7 @@ export default function LoginPage() {
       else if (role === 'super_admin') router.push('/admin')
       else if (role === 'teacher') router.push('/teacher')
       else if (role === 'creator') router.push('/creator')
+      else if (role === 'student') router.push('/student/math-arena')
       else router.push('/dashboard')
     } catch {
       toast.error('Something went wrong')

@@ -71,6 +71,15 @@ export function proxy(req: NextRequest) {
   if (pathname.startsWith('/creator') && user.role !== 'creator' && user.role !== 'super_admin') {
     return NextResponse.redirect(new URL('/dashboard', req.url))
   }
+  /* Math Arena is student-only — staff (teacher/creator/admin) have their
+     own `/dashboard`. No new "login" cookie flow here: a student normally
+     never comes through `/login` — only through the backend's
+     /external/auto-login, which has already set the cookie (see
+     worksheet.external.controller.js). Password login (see /login/page.tsx)
+     also lands here, for local testing. */
+  if (pathname.startsWith('/student') && user.role !== 'student') {
+    return NextResponse.redirect(new URL('/login', req.url))
+  }
 
   return NextResponse.next()
 }
