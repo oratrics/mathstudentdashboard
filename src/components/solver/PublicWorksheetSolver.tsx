@@ -4,7 +4,7 @@ import { useState, useEffect, useRef } from 'react'
 import { motion } from 'framer-motion'
 import {
   Clock, CheckCircle2, XCircle, Share2, RotateCcw,
-  Loader2, Trophy, Download, Target, Zap, AlertTriangle, Sparkles, ArrowRight,
+  Loader2, Trophy, Download, Target, Zap, AlertTriangle, Sparkles, ArrowRight, ArrowLeft,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import VisualQuestion from './VisualQuestion'
@@ -65,9 +65,19 @@ async function launchConfetti() {
   fire(0.1, { spread: 120, startVelocity: 45 })
 }
 
-export default function PublicWorksheetSolver({ worksheet }: { worksheet: Worksheet }) {
-  const [phase, setPhase] = useState<'enter' | 'solving' | 'result'>('enter')
-  const [studentName, setStudentName] = useState('')
+interface PublicWorksheetSolverProps {
+  worksheet: Worksheet
+  /** Logged-in student's name — when set, skips the name-entry phase and goes straight to solving. */
+  studentName?: string
+  /** True when rendered inline inside another page (the student dashboard) — drops the full-screen background so it blends into the parent card. */
+  embedded?: boolean
+  /** Renders a "← Back" action when provided, so an embedded caller can return to its own list. */
+  onBack?: () => void
+}
+
+export default function PublicWorksheetSolver({ worksheet, studentName: initialName, embedded = false, onBack }: PublicWorksheetSolverProps) {
+  const [phase, setPhase] = useState<'enter' | 'solving' | 'result'>(initialName ? 'solving' : 'enter')
+  const [studentName, setStudentName] = useState(initialName || '')
   // Honeypot — invisible to humans, bots will fill it.
   const [hp, setHp] = useState('')
   const [answers, setAnswers] = useState<Record<string, string>>({})
@@ -245,10 +255,19 @@ export default function PublicWorksheetSolver({ worksheet }: { worksheet: Worksh
   if (phase === 'solving') {
     const allDone = answered === worksheet.questions.length
     return (
-      <div className="min-h-screen" style={{ background: 'linear-gradient(180deg, #F5F7FF 0%, #F8FAFC 220px)' }}>
-        <div className="sticky top-0 z-40 bg-white/95 backdrop-blur-sm border-b border-gray-100 shadow-sm">
+      <div className={embedded ? '' : 'min-h-screen'} style={embedded ? undefined : { background: 'linear-gradient(180deg, #F5F7FF 0%, #F8FAFC 220px)' }}>
+        <div className={cn('sticky top-0 z-40 bg-white/95 backdrop-blur-sm border-b border-gray-100 shadow-sm', embedded && 'rounded-t-2xl -mx-1 px-1')}>
           <div className="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
+              {onBack && (
+                <button
+                  onClick={onBack}
+                  className="flex-shrink-0 p-1.5 -ml-1 rounded-lg text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors"
+                  aria-label="Back to worksheets"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                </button>
+              )}
               <img src="/oratricsmathx.png" alt="Oratrics MathX" className="h-7 w-auto object-contain flex-shrink-0" />
               <div className="min-w-0">
                 <div className="font-bold text-gray-900 text-sm leading-tight truncate">{worksheet.title}</div>
@@ -339,13 +358,22 @@ export default function PublicWorksheetSolver({ worksheet }: { worksheet: Worksh
     }
 
     return (
-      <div className="min-h-screen bg-gray-50 py-8 px-4">
+      <div className={embedded ? 'py-2' : 'min-h-screen bg-gray-50 py-8 px-4'}>
         <motion.div
           initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.35, ease: 'easeOut' }}
           className="max-w-2xl mx-auto space-y-5 report-print-area"
         >
+
+          {onBack && (
+            <button
+              onClick={onBack}
+              className="no-print flex items-center gap-1.5 text-sm font-semibold text-indigo-600 hover:text-indigo-700"
+            >
+              <ArrowLeft className="w-4 h-4" /> Back to Worksheets
+            </button>
+          )}
 
           {/* ── Celebration Banner (85%+) ── */}
           {isExcellent && (
@@ -497,7 +525,7 @@ export default function PublicWorksheetSolver({ worksheet }: { worksheet: Worksh
           {/* Action buttons */}
           <div className="grid grid-cols-3 gap-2 no-print">
             <button
-              onClick={() => { setAnswers({}); setPhase('enter'); setResult(null); setCelebrated(false) }}
+              onClick={() => { setAnswers({}); setPhase(initialName ? 'solving' : 'enter'); setResult(null); setCelebrated(false) }}
               className="flex items-center justify-center gap-1.5 py-3 border-2 border-gray-200 rounded-xl font-semibold text-gray-700 hover:border-indigo-300 transition-colors text-sm"
             >
               <RotateCcw className="w-4 h-4" /> Try Again

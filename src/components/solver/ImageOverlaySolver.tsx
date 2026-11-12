@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect, useRef } from 'react'
-import { BookOpen, Clock, Loader2, CheckCircle2, XCircle, RotateCcw, Share2, Trophy, Zap, ChevronLeft, ChevronRight, ChevronDown, Download, AlertTriangle } from 'lucide-react'
+import { BookOpen, Clock, Loader2, CheckCircle2, XCircle, RotateCcw, Share2, Trophy, Zap, ChevronLeft, ChevronRight, ChevronDown, Download, AlertTriangle, ArrowLeft } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { IOverlayField, IOverlayPage } from '@/models/Worksheet'
 import FormulaField from './FormulaField'
@@ -313,12 +313,18 @@ interface SolverProps {
   worksheet: Worksheet
   /** When true: skip name/email entry, grade client-side, don't post submission. */
   preview?: boolean
+  /** Logged-in student's name — when set, skips the name-entry phase but still submits for real (unlike `preview`). */
+  studentName?: string
+  /** True when rendered inline inside another page (the student dashboard) — drops the full-screen background so it blends into the parent card. */
+  embedded?: boolean
+  /** Renders a "← Back" action when provided, so an embedded caller can return to its own list. */
+  onBack?: () => void
 }
 
-export default function ImageOverlaySolver({ worksheet, preview = false }: SolverProps) {
+export default function ImageOverlaySolver({ worksheet, preview = false, studentName: initialName, embedded = false, onBack }: SolverProps) {
   const pages = getPages(worksheet)
-  const [phase, setPhase] = useState<'enter' | 'solving' | 'result'>(preview ? 'solving' : 'enter')
-  const [studentName, setStudentName] = useState(preview ? 'Preview' : '')
+  const [phase, setPhase] = useState<'enter' | 'solving' | 'result'>(preview || initialName ? 'solving' : 'enter')
+  const [studentName, setStudentName] = useState(preview ? 'Preview' : (initialName || ''))
   // Honeypot — bots will fill, humans won't see this hidden input.
   const [hp, setHp] = useState('')
   // answers: key = `${pageId}__${fieldId}`
@@ -476,11 +482,20 @@ export default function ImageOverlaySolver({ worksheet, preview = false }: Solve
     const pageGradable = pg?.fields.filter(f => !DISPLAY_ONLY.has(f.fieldType)) || []
     const pageAnswered = pageGradable.filter(f => getAnswer(pg!.id, f.id)).length
     return (
-      <div className="min-h-screen bg-gray-50">
+      <div className={embedded ? '' : 'min-h-screen bg-gray-50'}>
         {/* Sticky header */}
         <div className="sticky top-0 z-40 bg-white border-b shadow-sm">
           <div className="max-w-4xl mx-auto px-4 py-3 flex items-center justify-between">
             <div className="flex items-center gap-3">
+              {onBack && (
+                <button
+                  onClick={onBack}
+                  className="flex-shrink-0 p-1.5 -ml-1 rounded-lg text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors"
+                  aria-label="Back to worksheets"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                </button>
+              )}
               <div className="w-8 h-8 rounded-lg gradient-primary flex items-center justify-center">
                 <BookOpen className="w-4 h-4 text-white" />
               </div>
@@ -600,8 +615,16 @@ export default function ImageOverlaySolver({ worksheet, preview = false }: Solve
     }
 
     return (
-      <div className="min-h-screen bg-gray-50 py-8 px-4">
+      <div className={embedded ? 'py-2' : 'min-h-screen bg-gray-50 py-8 px-4'}>
         <div className="max-w-2xl mx-auto space-y-5 report-print-area">
+          {onBack && (
+            <button
+              onClick={onBack}
+              className="no-print flex items-center gap-1.5 text-sm font-semibold text-indigo-600 hover:text-indigo-700"
+            >
+              <ArrowLeft className="w-4 h-4" /> Back to Worksheets
+            </button>
+          )}
           {pct >= 85 && (
             <div className="card p-5 text-center bg-gradient-to-r from-yellow-400 to-amber-500 border-0 text-white">
               <div className="text-4xl mb-2 animate-bounce">🎉</div>
@@ -715,7 +738,7 @@ export default function ImageOverlaySolver({ worksheet, preview = false }: Solve
           )}
 
           <div className="grid grid-cols-3 gap-2 no-print">
-            <button onClick={() => { setAnswers({}); setPhase(preview ? 'solving' : 'enter'); setResult(null); setCelebrated(false) }}
+            <button onClick={() => { setAnswers({}); setPhase(preview || initialName ? 'solving' : 'enter'); setResult(null); setCelebrated(false) }}
               className="flex items-center justify-center gap-1.5 py-3 border-2 border-gray-200 rounded-xl font-semibold text-gray-700 hover:border-indigo-300 text-sm">
               <RotateCcw className="w-4 h-4" /> Try Again
             </button>
