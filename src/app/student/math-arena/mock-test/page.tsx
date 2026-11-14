@@ -124,6 +124,24 @@ export default function MockTestPage() {
   const [topicDraft, setTopicDraft] = useState('')
   const [selectedGrade, setSelectedGrade] = useState(GRADE_SYLLABUS[0].grade)
   const [openTopic, setOpenTopic] = useState<string | null>(null)
+
+  // Student's real grade (roster-synced on login — see /worksheet/api/auth/me).
+  // Once known, the grade picker locks to it instead of letting the student
+  // browse other grades' topics.
+  const [myGrade, setMyGrade] = useState<string | null>(null)
+
+  useEffect(() => {
+    fetch('/api/auth/me')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        const grade = json?.user?.grade
+        if (grade && GRADE_SYLLABUS.some((g) => g.grade === grade)) {
+          setMyGrade(grade)
+          setSelectedGrade(grade)
+        }
+      })
+      .catch(() => {})
+  }, [])
   const [count, setCount] = useState(10)
   const [durationMinutes, setDurationMinutes] = useState(20)
   const [starting, setStarting] = useState(false)
@@ -429,7 +447,7 @@ export default function MockTestPage() {
 
           {mode === 'topics' && (
             <div className="flex flex-wrap gap-2 mb-5">
-              {GRADE_SYLLABUS.map((g) => (
+              {(myGrade ? GRADE_SYLLABUS.filter((g) => g.grade === myGrade) : GRADE_SYLLABUS).map((g) => (
                 <button
                   key={g.grade}
                   onClick={() => { setSelectedGrade(g.grade); setOpenTopic(null) }}
