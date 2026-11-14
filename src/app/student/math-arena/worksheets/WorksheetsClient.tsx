@@ -200,25 +200,61 @@ function ModuleSection({ module, color, onStart, startingId }: {
   )
 }
 
+// Roster grades 9/10/11/12 all collapse into one '9-10' band (see
+// normalizeGrade() in universal-backend/src/services/pep/pep.externalStudents.service.js)
+// — the external roster never tells us which of those four a student is in,
+// just the band. So a '9-10' student can browse within that band; a grade
+// 1-8 student is locked to that one exact grade.
+function allowedGradesFor(myGrade: string | null): string[] {
+  if (myGrade === '9-10') return ['9', '10', '11', '12']
+  if (myGrade) return [myGrade]
+  return GRADES.map(g => g.value)
+}
+
 export default function WorksheetsClient({ studentName }: { studentName: string }) {
   const [worksheets, setWorksheets] = useState<Worksheet[]>([])
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [selectedGrade, setSelectedGrade] = useState<string | null>(null)
 
+  // Student's real grade (roster-synced on login — see /worksheet/api/auth/me).
+  // Once known, the grade cards below are restricted to it instead of
+  // letting the student browse every grade's worksheets.
+  const [myGrade, setMyGrade] = useState<string | null>(null)
+  const [gradeChecked, setGradeChecked] = useState(false)
+
+  useEffect(() => {
+    fetch('/api/auth/me')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        const grade = json?.user?.grade
+        if (typeof grade === 'string' && grade) setMyGrade(grade)
+      })
+      .catch(() => {})
+      .finally(() => setGradeChecked(true))
+  }, [])
+
+  useEffect(() => {
+    // Single-grade lock (1-8) can be pre-selected; the 9-10 band still needs
+    // the student to pick which of grades 9/10/11/12 they're actually in.
+    if (gradeChecked && myGrade && myGrade !== '9-10') setSelectedGrade(myGrade)
+  }, [gradeChecked, myGrade])
+
   const [startingId, setStartingId] = useState<string | null>(null)
   const [startError, setStartError] = useState<string | null>(null)
   const [active, setActive] = useState<{ worksheet: FullWorksheet } | null>(null)
 
   const fetchWorksheets = useCallback(async () => {
+    if (!gradeChecked) return
     setLoading(true)
-    // One request per grade, in parallel — an unfiltered fetch across every
-    // grade has blown the in-memory sort past MongoDB's 32MB limit before
-    // (see creator/worksheets/page.tsx), so stay grade-scoped like it does.
+    // One request per allowed grade, in parallel — an unfiltered fetch across
+    // every grade has blown the in-memory sort past MongoDB's 32MB limit
+    // before (see creator/worksheets/page.tsx), so stay grade-scoped like it
+    // does, restricted to the student's own grade(s) on top of that.
     const results = await Promise.all(
-      GRADES.map(async g => {
+      allowedGradesFor(myGrade).map(async g => {
         const params = new URLSearchParams()
-        params.set('grade', g.value)
+        params.set('grade', g)
         if (search) params.set('search', search)
         params.set('limit', '2000')
         try {
@@ -231,7 +267,7 @@ export default function WorksheetsClient({ studentName }: { studentName: string 
     )
     setWorksheets(results.flat())
     setLoading(false)
-  }, [search])
+  }, [search, gradeChecked, myGrade])
 
   useEffect(() => { fetchWorksheets() }, [fetchWorksheets])
 
@@ -310,9 +346,9 @@ export default function WorksheetsClient({ studentName }: { studentName: string 
         </div>
       ) : (
         <>
-          {/* Grade cards */}
+          {/* Grade cards — restricted to the student's own grade(s), see allowedGradesFor() */}
           <div className="grid grid-cols-3 sm:grid-cols-5 gap-3 mb-8">
-            {GRADES.map((g, i) => {
+            {GRADES.filter(g => allowedGradesFor(myGrade).includes(g.value)).map((g, i) => {
               const c = GRADE_COLORS[i % GRADE_COLORS.length]
               const count = countByGrade[g.value] || 0
               const isActive = selectedGrade === g.value
