@@ -242,7 +242,7 @@ export default function WorksheetsClient({ studentName }: { studentName: string 
 
   const [startingId, setStartingId] = useState<string | null>(null)
   const [startError, setStartError] = useState<string | null>(null)
-  const [active, setActive] = useState<{ worksheet: FullWorksheet } | null>(null)
+  const [active, setActive] = useState<{ worksheet: FullWorksheet; compactGrid?: boolean } | null>(null)
 
   const fetchWorksheets = useCallback(async () => {
     if (!gradeChecked) return
@@ -278,7 +278,19 @@ export default function WorksheetsClient({ studentName }: { studentName: string 
       const res = await fetch(`/api/public/worksheet/${ws.shareCode}`)
       const data = await res.json()
       if (!res.ok || !data.worksheet) throw new Error(data.error || 'Could not load this worksheet')
-      setActive({ worksheet: data.worksheet })
+
+      /**
+       * One-off layout trial: Grade 7's first module's first (easiest)
+       * worksheet gets the 5-per-row grid + no inline logo, everything
+       * else keeps the normal stacked layout. "First" = same ordering
+       * groupWorksheets() already uses (module/topic alphabetical,
+       * difficulty easy-first) — no separate flag to maintain.
+       */
+      const grade7First = groupWorksheets(worksheets).find(g => g.grade === '7')
+        ?.modules[0]?.topics[0]?.worksheets[0]
+      const compactGrid = Boolean(grade7First && grade7First._id === ws._id)
+
+      setActive({ worksheet: data.worksheet, compactGrid })
     } catch (err) {
       setStartError(err instanceof Error ? err.message : 'Could not load this worksheet')
     } finally {
@@ -306,7 +318,7 @@ export default function WorksheetsClient({ studentName }: { studentName: string 
         onBack={onBack}
       />
     ) : (
-      <PublicWorksheetSolver worksheet={solverWorksheet} studentName={studentName} embedded onBack={onBack} />
+      <PublicWorksheetSolver worksheet={solverWorksheet} studentName={studentName} embedded onBack={onBack} compactGrid={active.compactGrid} />
     )
   }
 

@@ -73,9 +73,11 @@ interface PublicWorksheetSolverProps {
   embedded?: boolean
   /** Renders a "← Back" action when provided, so an embedded caller can return to its own list. */
   onBack?: () => void
+  /** Lays the solving-phase questions out as a 5-per-row grid instead of the stacked list, and drops the inline logo. Opt-in per worksheet — see WorksheetsClient's handleStart(). */
+  compactGrid?: boolean
 }
 
-export default function PublicWorksheetSolver({ worksheet, studentName: initialName, embedded = false, onBack }: PublicWorksheetSolverProps) {
+export default function PublicWorksheetSolver({ worksheet, studentName: initialName, embedded = false, onBack, compactGrid = false }: PublicWorksheetSolverProps) {
   const [phase, setPhase] = useState<'enter' | 'solving' | 'result'>(initialName ? 'solving' : 'enter')
   const [studentName, setStudentName] = useState(initialName || '')
   // Honeypot — invisible to humans, bots will fill it.
@@ -254,10 +256,11 @@ export default function PublicWorksheetSolver({ worksheet, studentName: initialN
   // ── PHASE 2: Solving ──
   if (phase === 'solving') {
     const allDone = answered === worksheet.questions.length
+    const containerMaxW = compactGrid ? 'max-w-6xl' : 'max-w-3xl'
     return (
       <div className={embedded ? '' : 'min-h-screen'} style={embedded ? undefined : { background: 'linear-gradient(180deg, #F5F7FF 0%, #F8FAFC 220px)' }}>
         <div className={cn('sticky top-0 z-40 bg-white/95 backdrop-blur-sm border-b border-gray-100 shadow-sm', embedded && 'rounded-t-2xl -mx-1 px-1')}>
-          <div className="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+          <div className={cn(containerMaxW, 'mx-auto px-4 py-3 flex items-center justify-between gap-3')}>
             <div className="flex items-center gap-3 min-w-0">
               {onBack && (
                 <button
@@ -268,7 +271,9 @@ export default function PublicWorksheetSolver({ worksheet, studentName: initialN
                   <ArrowLeft className="w-4 h-4" />
                 </button>
               )}
-              <img src="/oratricsmathx.png" alt="Oratrics MathX" className="h-7 w-auto object-contain flex-shrink-0" />
+              {!compactGrid && (
+                <img src="/oratricsmathx.png" alt="Oratrics MathX" className="h-7 w-auto object-contain flex-shrink-0" />
+              )}
               <div className="min-w-0">
                 <div className="font-bold text-gray-900 text-sm leading-tight truncate">{worksheet.title}</div>
                 <div className="text-xs text-gray-400">Hello, {studentName}! 👋</div>
@@ -295,27 +300,30 @@ export default function PublicWorksheetSolver({ worksheet, studentName: initialN
           </div>
         </div>
 
-        <div className="max-w-3xl mx-auto px-4 py-6 space-y-5">
-          {worksheet.questions.map((q: IQuestion, i: number) => (
-            <motion.div
-              key={q.id}
-              initial={{ opacity: 0, y: 14 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.3, delay: Math.min(i * 0.05, 0.4) }}
-            >
-              <VisualQuestion
-                question={q}
-                index={i}
-                answer={answers[q.id] || ''}
-                onChange={val => setAnswers(prev => ({ ...prev, [q.id]: val }))}
-                submitted={false}
-                showResult={false}
-              />
-            </motion.div>
-          ))}
+        <div className={cn(containerMaxW, 'mx-auto px-4 py-6')}>
+          <div className={compactGrid ? 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4' : 'space-y-5'}>
+            {worksheet.questions.map((q: IQuestion, i: number) => (
+              <motion.div
+                key={q.id}
+                initial={{ opacity: 0, y: 14 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.3, delay: Math.min(i * 0.05, 0.4) }}
+              >
+                <VisualQuestion
+                  question={q}
+                  index={i}
+                  answer={answers[q.id] || ''}
+                  onChange={val => setAnswers(prev => ({ ...prev, [q.id]: val }))}
+                  submitted={false}
+                  showResult={false}
+                />
+              </motion.div>
+            ))}
+          </div>
 
           <div className={cn(
             'card p-6 text-center transition-colors',
+            compactGrid ? 'mt-6' : 'mt-5',
             allDone ? 'border-green-300 bg-green-50/40' : ''
           )}>
             <p className="text-gray-600 text-sm mb-4 font-medium">
