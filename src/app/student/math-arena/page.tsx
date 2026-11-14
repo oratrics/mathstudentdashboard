@@ -120,14 +120,14 @@ const MORE_ROOMS = [
     accent: '#334155',
     soon: false,
   },
-  {
-    href: '/student/math-arena/community',
-    label: 'Community',
-    description: 'Discuss with other students and learn together.',
-    artwork: '/math-arena/icons/community.png',
-    accent: '#9333EA',
-    soon: true,
-  },
+  // {
+  //   href: '/student/math-arena/community',
+  //   label: 'Community',
+  //   description: 'Discuss with other students and learn together.',
+  //   artwork: '/math-arena/icons/community.png',
+  //   accent: '#9333EA',
+  //   soon: true,
+  // },
 ] as const
 
 export default async function MathArenaPage() {

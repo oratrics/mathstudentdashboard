@@ -25,7 +25,7 @@ const PRIMARY_NAV = [
   { href: '/student/math-arena/mock-test', label: 'Mock Test', icon: Timer },
   { href: '/student/math-arena/amc-olympiad', label: 'AMC & Olympiad', icon: Trophy },
   { href: '/student/math-arena/imo-kangaroo', label: 'IMO & Kangaroo', icon: Globe2 },
-  { href: '/student/math-arena/community', label: 'Community', icon: MessagesSquare },
+  // { href: '/student/math-arena/community', label: 'Community', icon: MessagesSquare },
 ]
 
 const MORE_NAV = [
@@ -58,6 +58,7 @@ export default function MathArenaSidebar({ name }: MathArenaSidebarProps) {
       <Link
         key={href}
         href={href}
+        scroll={false}
         onClick={() => setMobileOpen(false)}
         className={cn(
           'flex items-center gap-3 px-4 py-3 rounded-2xl font-semibold text-[15px] transition-colors',

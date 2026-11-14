@@ -80,13 +80,13 @@ export default function QuestionBankPage() {
   const [selectedTopic, setSelectedTopic] = useState<string | null>(null)
   const [selectedModule, setSelectedModule] = useState<string | null>(null)
 
-  // Student's real grade (roster-synced on login — see /worksheet/api/me).
+  // Student's real grade (roster-synced on login — see /worksheet/api/auth/me).
   // Once known, the grade picker locks to it: a grade-1 student should only
   // ever see grade-1 content here, not every grade in the syllabus.
   const [myGrade, setMyGrade] = useState<string | null>(null)
 
   useEffect(() => {
-    fetch('/api/me')
+    fetch('/api/auth/me')
       .then((res) => (res.ok ? res.json() : null))
       .then((json) => {
         const grade = json?.user?.grade

@@ -65,7 +65,7 @@ const navItems: Record<UserRole, { href: string; label: string; icon: typeof Use
     { href: '/student/math-arena/goals', label: 'Goals & Skill Tree', icon: GitBranch },
     { href: '/student/math-arena/duel', label: 'AI Duel', icon: Swords },
     { href: '/student/math-arena/notebook', label: 'Notebook', icon: PenTool },
-    { href: '/student/math-arena/community', label: 'Community', icon: MessagesSquare },
+    // { href: '/student/math-arena/community', label: 'Community', icon: MessagesSquare },
   ],
 }
 
@@ -143,6 +143,7 @@ export default function Sidebar({ role, name }: SidebarProps) {
                 key={item.href}
                 href={item.href}
                 title={item.label}
+                scroll={false}
                 onClick={() => setMobileOpen(false)}
                 className={cn(
                   'flex items-center justify-center w-10 h-10 rounded-xl transition-colors mx-auto',
@@ -157,6 +158,7 @@ export default function Sidebar({ role, name }: SidebarProps) {
             <Link
               key={item.href}
               href={item.href}
+              scroll={false}
               onClick={() => setMobileOpen(false)}
               className={cn('sidebar-item', active && 'active')}
             >

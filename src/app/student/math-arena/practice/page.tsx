@@ -77,13 +77,13 @@ export default function PracticePage() {
   const [selectedGrade, setSelectedGrade] = useState(GRADE_TOPICS[0].grade)
   const [selectedTopic, setSelectedTopic] = useState(GRADE_TOPICS[0].topics[0])
 
-  // Student's real grade (roster-synced on login — see /worksheet/api/me).
+  // Student's real grade (roster-synced on login — see /worksheet/api/auth/me).
   // Once known, the grade picker locks to it instead of letting the student
   // browse other grades' content.
   const [myGrade, setMyGrade] = useState<string | null>(null)
 
   useEffect(() => {
-    fetch('/api/me')
+    fetch('/api/auth/me')
       .then((res) => (res.ok ? res.json() : null))
       .then((json) => {
         const grade = json?.user?.grade
