@@ -145,6 +145,12 @@ export default function LoginPage() {
             </form>
 
             <p className="text-center text-sm text-gray-500 mt-6">
+              Math Arena student, first time here?{' '}
+              <Link href="/register" className="text-indigo-600 font-semibold hover:text-indigo-700">
+                Create your account
+              </Link>
+            </p>
+            <p className="text-center text-sm text-gray-500 mt-2">
               First time setup?{' '}
               <Link href="/setup" className="text-indigo-600 font-semibold hover:text-indigo-700">
                 Create Super Admin Account

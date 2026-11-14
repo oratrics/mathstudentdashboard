@@ -16,9 +16,11 @@ import { readToken } from '@/lib/auth'
 const PUBLIC_PATHS = [
   '/',
   '/login',
+  '/register',
   '/setup',
   '/head-admin/setup',
   '/api/auth/login',
+  '/api/auth/register',
   '/api/admin/setup',
   '/api/admin/head/bootstrap',
 ]
