@@ -252,13 +252,25 @@ const OVERRIDE_WORKSHEETS: Record<string, FullWorksheet> = {
   },
 }
 
-// Grade 1 · Module 1 · Topic 1.1 "Numbers Up to 10" — Easy/Medium/Advanced —
-// one-off redesign trial: Submit Worksheet moves above the page instead of
-// sitting below it. Opt-in by worksheet ID, same pattern as compactGrid above.
+// Grade 1 · Module 1 (all 5 topics) — Easy/Medium/Advanced — redesign trial:
+// Submit Worksheet moves above the page instead of sitting below it. Opt-in
+// by worksheet ID, same pattern as compactGrid above.
 const SUBMIT_ON_TOP_IDS = new Set([
-  '6ab20fdcf3ff849c85450beb', // Counting numbers 1-10 (Easy)
-  '6ab20fddf3ff849c85450c0c', // Numbers 1-10 (Medium)
-  '6ab20fddf3ff849c85450c2d', // Numbers 1-10 (Advanced)
+  '6ab20fdcf3ff849c85450beb', // Topic 1.1 Numbers Up to 10 (Easy)
+  '6ab20fddf3ff849c85450c0c', // Topic 1.1 Numbers Up to 10 (Medium)
+  '6ab20fddf3ff849c85450c2d', // Topic 1.1 Numbers Up to 10 (Advanced)
+  '6ab213d7f3ff849c854511fa', // Topic 1.2 Numbers Up to 20 (Easy)
+  '6ab213d7f3ff849c8545122b', // Topic 1.2 Numbers Up to 20 (Medium)
+  '6ab213d8f3ff849c8545125c', // Topic 1.2 Numbers Up to 20 (Advanced)
+  '6ab213d8f3ff849c8545128e', // Topic 1.3 Numbers Up to 50 (Easy)
+  '6ab213d8f3ff849c854512bf', // Topic 1.3 Numbers Up to 50 (Medium)
+  '6ab213d9f3ff849c854512f0', // Topic 1.3 Numbers Up to 50 (Advanced)
+  '6ab213d9f3ff849c85451321', // Topic 1.4 Numbers Up to 100 (Easy)
+  '6ab213d9f3ff849c85451352', // Topic 1.4 Numbers Up to 100 (Medium)
+  '6ab213daf3ff849c85451383', // Topic 1.4 Numbers Up to 100 (Advanced)
+  '6ab213daf3ff849c854513b5', // Topic 1.5 Numbers Up to 120 (Easy)
+  '6ab213daf3ff849c854513e6', // Topic 1.5 Numbers Up to 120 (Medium)
+  '6ab213dbf3ff849c85451417', // Topic 1.5 Numbers Up to 120 (Advanced)
 ])
 
 export default function WorksheetsClient({ studentName }: { studentName: string }) {
