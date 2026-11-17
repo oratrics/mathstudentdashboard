@@ -201,8 +201,8 @@ function StudentField({ field, value, onChange, submitted, isCorrect }: {
 
   if (field.fieldType === 'highlight') {
     return (
-      <div className="w-full h-full rounded pointer-events-none"
-        style={{ background: field.bgColor || 'rgba(250, 204, 21, 0.35)' }} />
+      <div className="w-full h-full rounded-2xl pointer-events-none"
+        style={{ background: field.bgColor || 'rgba(250, 204, 21, 0.35)', boxShadow: field.bgColor ? 'inset 0 0 0 1.5px rgba(99,102,241,0.18)' : undefined }} />
     )
   }
 
@@ -487,7 +487,7 @@ export default function ImageOverlaySolver({ worksheet, preview = false, student
       <div className={embedded ? '' : 'min-h-screen bg-gray-50'}>
         {/* Sticky header */}
         <div className="sticky top-0 z-40 bg-white border-b shadow-sm">
-          <div className="max-w-4xl mx-auto px-4 py-3 flex items-center justify-between">
+          <div className="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between">
             <div className="flex items-center gap-3">
               {onBack && (
                 <button
@@ -514,7 +514,7 @@ export default function ImageOverlaySolver({ worksheet, preview = false, student
           <div className="h-1.5 bg-gray-100"><div className="h-full gradient-primary transition-all" style={{ width: `${(answered/totalFields)*100}%` }} /></div>
         </div>
 
-        <div className="max-w-4xl mx-auto px-4 py-4 space-y-4">
+        <div className="max-w-6xl mx-auto px-4 py-4 space-y-4">
           {/* Page tabs */}
           {pages.length > 1 && (
             <div className="flex gap-2 overflow-x-auto">
