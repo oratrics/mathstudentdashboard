@@ -211,6 +211,56 @@ function allowedGradesFor(myGrade: string | null): string[] {
   return GRADES.map(g => g.value)
 }
 
+/**
+ * Grade 7 · Module 1 · L01 "Computing Unit Rates for Fractions" (Easy) is
+ * stored as an image_overlay worksheet whose 10 overlay fields all have an
+ * empty correctAnswer — every student who's ever solved it scored 0%
+ * regardless of what they typed, and the creator Edit UI can't fix this
+ * (it locks to the worksheet's existing type, see
+ * src/app/creator/worksheets/[id]/edit/page.tsx).
+ *
+ * Rather than touch the database, this one worksheet is replaced client-
+ * side with a proper 'visual' version — same 10 questions, real
+ * correctAnswer values — and graded entirely in the browser (see
+ * PublicWorksheetSolver's `localGrading`). Nothing about this gets saved
+ * as a Submission; it's display-only until someone migrates the DB record
+ * for real (universal-backend/src/scripts/fix-grade7-unit-rates-worksheet.script.js
+ * does exactly that, if that ever becomes the preferred fix).
+ */
+const OVERRIDE_WORKSHEETS: Record<string, FullWorksheet> = {
+  '6abb7bb3826f6f765b6a17f1': {
+    _id: '6abb7bb3826f6f765b6a17f1',
+    title: 'Module 1 · L01 — Computing Unit Rates for Fractions (Easy)',
+    grade: '7',
+    subject: 'Math',
+    topic: 'Module 1 — L01 Computing Unit Rates for Fractions',
+    difficulty: 'easy',
+    worksheetType: 'visual',
+    totalPoints: 10,
+    questions: [
+      { id: 'q1', type: 'short_answer', instruction: 'If 1/2 hr to walk 2 km, unit rate = ___ km/hr', correctAnswer: '4', points: 1 },
+      { id: 'q2', type: 'short_answer', instruction: 'If 1/4 cup serves 2 people, unit = ___ per person', correctAnswer: '1/8', points: 1 },
+      { id: 'q3', type: 'short_answer', instruction: 'If 3/4 km in 1/2 hr, rate = ___ km/hr', correctAnswer: '1.5', points: 1 },
+      { id: 'q4', type: 'short_answer', instruction: 'If Rs 5 for 1/2 kg, rate per kg = ___', correctAnswer: '10', points: 1 },
+      { id: 'q5', type: 'short_answer', instruction: 'If 1/3 hr for 1 page, pages/hr = ___', correctAnswer: '3', points: 1 },
+      { id: 'q6', type: 'short_answer', instruction: 'If Rs 50 for 1/4 m, per m = ___', correctAnswer: '200', points: 1 },
+      { id: 'q7', type: 'short_answer', instruction: 'If 1/2 L in 1/4 hr, per hr = ___', correctAnswer: '2', points: 1 },
+      { id: 'q8', type: 'short_answer', instruction: 'If 2 km in 1/3 hr, per hr = ___', correctAnswer: '6', points: 1 },
+      { id: 'q9', type: 'short_answer', instruction: 'If 3 cups in 1/2 hr, per hr = ___', correctAnswer: '6', points: 1 },
+      { id: 'q10', type: 'short_answer', instruction: 'If 5 pages in 1/2 hr, per hr = ___', correctAnswer: '10', points: 1 },
+    ],
+  },
+}
+
+// Grade 1 · Module 1 · Topic 1.1 "Numbers Up to 10" — Easy/Medium/Advanced —
+// one-off redesign trial: Submit Worksheet moves above the page instead of
+// sitting below it. Opt-in by worksheet ID, same pattern as compactGrid above.
+const SUBMIT_ON_TOP_IDS = new Set([
+  '6ab20fdcf3ff849c85450beb', // Counting numbers 1-10 (Easy)
+  '6ab20fddf3ff849c85450c0c', // Numbers 1-10 (Medium)
+  '6ab20fddf3ff849c85450c2d', // Numbers 1-10 (Advanced)
+])
+
 export default function WorksheetsClient({ studentName }: { studentName: string }) {
   const [worksheets, setWorksheets] = useState<Worksheet[]>([])
   const [loading, setLoading] = useState(true)
@@ -242,7 +292,7 @@ export default function WorksheetsClient({ studentName }: { studentName: string 
 
   const [startingId, setStartingId] = useState<string | null>(null)
   const [startError, setStartError] = useState<string | null>(null)
-  const [active, setActive] = useState<{ worksheet: FullWorksheet; compactGrid?: boolean } | null>(null)
+  const [active, setActive] = useState<{ worksheet: FullWorksheet; compactGrid?: boolean; localGrading?: boolean; submitOnTop?: boolean } | null>(null)
 
   const fetchWorksheets = useCallback(async () => {
     if (!gradeChecked) return
@@ -275,6 +325,12 @@ export default function WorksheetsClient({ studentName }: { studentName: string 
     setStartError(null)
     setStartingId(ws._id)
     try {
+      const override = OVERRIDE_WORKSHEETS[ws._id]
+      if (override) {
+        setActive({ worksheet: override, compactGrid: true, localGrading: true })
+        return
+      }
+
       const res = await fetch(`/api/public/worksheet/${ws.shareCode}`)
       const data = await res.json()
       if (!res.ok || !data.worksheet) throw new Error(data.error || 'Could not load this worksheet')
@@ -289,8 +345,9 @@ export default function WorksheetsClient({ studentName }: { studentName: string 
       const grade7First = groupWorksheets(worksheets).find(g => g.grade === '7')
         ?.modules[0]?.topics[0]?.worksheets[0]
       const compactGrid = Boolean(grade7First && grade7First._id === ws._id)
+      const submitOnTop = SUBMIT_ON_TOP_IDS.has(ws._id)
 
-      setActive({ worksheet: data.worksheet, compactGrid })
+      setActive({ worksheet: data.worksheet, compactGrid, submitOnTop })
     } catch (err) {
       setStartError(err instanceof Error ? err.message : 'Could not load this worksheet')
     } finally {
@@ -316,9 +373,10 @@ export default function WorksheetsClient({ studentName }: { studentName: string 
         studentName={studentName}
         embedded
         onBack={onBack}
+        submitOnTop={active.submitOnTop}
       />
     ) : (
-      <PublicWorksheetSolver worksheet={solverWorksheet} studentName={studentName} embedded onBack={onBack} compactGrid={active.compactGrid} />
+      <PublicWorksheetSolver worksheet={solverWorksheet} studentName={studentName} embedded onBack={onBack} compactGrid={active.compactGrid} localGrading={active.localGrading} />
     )
   }
 

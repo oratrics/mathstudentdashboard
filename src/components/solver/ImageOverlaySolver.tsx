@@ -319,9 +319,11 @@ interface SolverProps {
   embedded?: boolean
   /** Renders a "← Back" action when provided, so an embedded caller can return to its own list. */
   onBack?: () => void
+  /** Moves the single-page Submit card above the worksheet page instead of below it. Opt-in per worksheet — see WorksheetsClient's handleStart(). */
+  submitOnTop?: boolean
 }
 
-export default function ImageOverlaySolver({ worksheet, preview = false, studentName: initialName, embedded = false, onBack }: SolverProps) {
+export default function ImageOverlaySolver({ worksheet, preview = false, studentName: initialName, embedded = false, onBack, submitOnTop = false }: SolverProps) {
   const pages = getPages(worksheet)
   const [phase, setPhase] = useState<'enter' | 'solving' | 'result'>(preview || initialName ? 'solving' : 'enter')
   const [studentName, setStudentName] = useState(preview ? 'Preview' : (initialName || ''))
@@ -531,6 +533,19 @@ export default function ImageOverlaySolver({ worksheet, preview = false, student
             </div>
           )}
 
+          {/* Title + Submit — moved above the page for submitOnTop worksheets */}
+          {pages.length === 1 && submitOnTop && (
+            <div className="flex items-center justify-between gap-3 flex-wrap">
+              <h1 className="text-xl sm:text-2xl font-extrabold text-gray-900">
+                {worksheet.title.replace(/^.*—\s*/, '').replace(/\s*\([^)]*\)\s*$/, '')}
+              </h1>
+              <button onClick={handleSubmit} disabled={submitting}
+                className="btn-primary flex items-center gap-2 px-6 py-2.5 text-sm flex-shrink-0">
+                {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : '🎯'} {submitting ? 'Submitting...' : 'Submit Worksheet'}
+              </button>
+            </div>
+          )}
+
           {/* Worksheet page with interactive fields */}
           {pg && (
             <div className="card overflow-hidden shadow-lg">
@@ -579,7 +594,7 @@ export default function ImageOverlaySolver({ worksheet, preview = false, student
           )}
 
           {/* Submit (single page) */}
-          {pages.length === 1 && (
+          {pages.length === 1 && !submitOnTop && (
             <div className="card p-5 text-center">
               <p className="text-gray-500 text-sm mb-4">{answered < totalFields ? `${totalFields - answered} questions remaining` : '✅ All done! Ready to submit?'}</p>
               <button onClick={handleSubmit} disabled={submitting}
