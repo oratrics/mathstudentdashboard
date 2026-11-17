@@ -33,6 +33,71 @@ interface Result {
   worksheet: { title: string; grade: string; questions: IQuestion[] }
 }
 
+function normalize(s: string) {
+  return String(s ?? '').toLowerCase().trim()
+}
+
+/** Mirrors the backend's compareAnswers() in worksheet.publicRoutes.routes.js, for localGrading worksheets. */
+function compareAnswersLocal(given: string, correct: string): boolean {
+  const g = normalize(given)
+  const c = normalize(correct)
+  if (!g || !c) return false
+  if (g === c) return true
+  const gNum = parseFloat(g)
+  const cNum = parseFloat(c)
+  if (!isNaN(gNum) && !isNaN(cNum)) return gNum === cNum
+  return false
+}
+
+/**
+ * Grades entirely in the browser — same per-question-type rules as the
+ * backend's "Visual worksheet grading" branch, but never calls
+ * /api/public/submit. For worksheets the real worksheet document can't
+ * grade correctly (see WorksheetsClient's OVERRIDE_WORKSHEETS) — nothing
+ * gets saved as a Submission, this is display-only.
+ */
+function gradeLocally(worksheet: Worksheet, answers: Record<string, string>, studentName: string): Result {
+  let totalScore = 0
+  const gradedAnswers = worksheet.questions.map((q) => {
+    const given = answers[q.id] || ''
+    let isCorrect = false
+    if (q.type === 'match_pairs') {
+      try {
+        const studentMatches = JSON.parse(given || '{}')
+        const pairs = q.pairs || []
+        isCorrect = pairs.length > 0 &&
+          pairs.every((p) => studentMatches[p.left] === p.right) &&
+          Object.keys(studentMatches).length === pairs.length
+      } catch { isCorrect = false }
+    } else if (q.type === 'compare_groups') {
+      isCorrect = normalize(given) === normalize(q.compareAnswer || q.correctAnswer || '')
+    } else if (q.type === 'sequence_order') {
+      try {
+        const givenArr = Array.isArray(given) ? given : JSON.parse(String(given))
+        const correctArr = JSON.parse(String(q.correctAnswer || '[]'))
+        isCorrect = JSON.stringify(givenArr) === JSON.stringify(correctArr)
+      } catch { isCorrect = false }
+    } else {
+      isCorrect = compareAnswersLocal(given, q.correctAnswer || '')
+    }
+    const pointsEarned = isCorrect ? q.points : 0
+    totalScore += pointsEarned
+    return { questionId: q.id, answer: given, isCorrect, pointsEarned }
+  })
+
+  const maxScore = worksheet.totalPoints || worksheet.questions.length
+  const percentage = maxScore > 0 ? Math.round((totalScore / maxScore) * 100) : 0
+
+  return {
+    studentName,
+    totalScore,
+    maxScore,
+    percentage,
+    answers: gradedAnswers,
+    worksheet: { title: worksheet.title, grade: worksheet.grade, questions: worksheet.questions },
+  }
+}
+
 const diffEmoji = { easy: '🌟', medium: '🔥', hard: '💎' } as const
 const gradeLabel = (g: string) => {
   if (g === 'preschool') return 'Pre-School'
@@ -75,9 +140,11 @@ interface PublicWorksheetSolverProps {
   onBack?: () => void
   /** Lays the solving-phase questions out as a 5-per-row grid instead of the stacked list, and drops the inline logo. Opt-in per worksheet — see WorksheetsClient's handleStart(). */
   compactGrid?: boolean
+  /** Grades in the browser instead of POSTing to /api/public/submit — for worksheets whose stored document can't grade correctly. Nothing gets saved as a Submission. */
+  localGrading?: boolean
 }
 
-export default function PublicWorksheetSolver({ worksheet, studentName: initialName, embedded = false, onBack, compactGrid = false }: PublicWorksheetSolverProps) {
+export default function PublicWorksheetSolver({ worksheet, studentName: initialName, embedded = false, onBack, compactGrid = false, localGrading = false }: PublicWorksheetSolverProps) {
   const [phase, setPhase] = useState<'enter' | 'solving' | 'result'>(initialName ? 'solving' : 'enter')
   const [studentName, setStudentName] = useState(initialName || '')
   // Honeypot — invisible to humans, bots will fill it.
@@ -143,6 +210,14 @@ export default function PublicWorksheetSolver({ worksheet, studentName: initialN
 
     setSubmitting(true)
     if (timerRef.current) clearInterval(timerRef.current)
+
+    if (localGrading) {
+      setResult(gradeLocally(worksheet, answers, studentName))
+      setPhase('result')
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+      setSubmitting(false)
+      return
+    }
 
     const payload = worksheet.questions.map((q: IQuestion) => ({
       questionId: q.id,
