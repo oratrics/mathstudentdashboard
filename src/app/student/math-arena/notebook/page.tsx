@@ -6,6 +6,7 @@ import {
   Eraser, Trash2, Loader2, Sparkles, Save, X, Clock, Link2,
   Undo2, Redo2, Highlighter as HighlighterIcon, PenLine,
   AlignJustify, Grid3x3, Grip, Circle, CalendarDays, Filter,
+  Keyboard as KeyboardIcon, Delete, ArrowBigUp,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 
@@ -32,7 +33,7 @@ interface PenNote {
   createdAt: string
 }
 
-type Tool = 'pen' | 'highlighter' | 'eraser'
+type Tool = 'pen' | 'highlighter' | 'eraser' | 'text'
 type BrushSize = 'thin' | 'medium' | 'thick'
 type PaperStyle = 'plain' | 'ruled' | 'grid' | 'dotted'
 type GalleryFilter = 'all' | 'doubt' | 'ai'
@@ -40,13 +41,33 @@ type GalleryFilter = 'all' | 'doubt' | 'ai'
 const COLORS = ['#1f2937', '#dc2626', '#2563eb', '#16a34a', '#d97706']
 const BASE_WIDTH = 3
 const SIZE_MULTIPLIER: Record<BrushSize, number> = { thin: 1, medium: 1.8, thick: 3 }
+const FONT_SIZE: Record<BrushSize, number> = { thin: 16, medium: 22, thick: 30 }
 const MAX_UNDO = 25
+
+/** Reads a fetch Response as JSON without throwing a cryptic parse error when the server
+ *  answers with a plain-text failure page (e.g. a 500 with no JSON body). */
+async function safeJson(res: Response) {
+  const text = await res.text()
+  if (!text) return {}
+  try {
+    return JSON.parse(text)
+  } catch {
+    throw new Error(`Server error (${res.status})`)
+  }
+}
 
 const PAPER_STYLES: { key: PaperStyle; label: string; icon: typeof AlignJustify }[] = [
   { key: 'plain', label: 'Plain', icon: Circle },
   { key: 'ruled', label: 'Ruled', icon: AlignJustify },
   { key: 'grid', label: 'Grid', icon: Grid3x3 },
   { key: 'dotted', label: 'Dotted', icon: Grip },
+]
+
+const KEYBOARD_ROWS = [
+  ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'],
+  ['q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p'],
+  ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l'],
+  ['z', 'x', 'c', 'v', 'b', 'n', 'm'],
 ]
 
 /** Paints the page background — plain white, or one of the paper styles — then leaves the context ready to draw on top. */
@@ -121,6 +142,12 @@ export default function NotebookPage() {
   const [loadingNotes, setLoadingNotes] = useState(true)
   const [galleryFilter, setGalleryFilter] = useState<GalleryFilter>('all')
   const [viewing, setViewing] = useState<PenNote | null>(null)
+
+  const [showKeyboard, setShowKeyboard] = useState(false)
+  const [keyboardShift, setKeyboardShift] = useState(false)
+  const [textCursor, setTextCursor] = useState<{ x: number; y: number } | null>(null)
+  const textWidthStackRef = useRef<number[]>([])
+  const textLineStartXRef = useRef(0)
 
   const loadNotes = useCallback(() => {
     fetch('/api/notebook')
@@ -213,7 +240,114 @@ export default function NotebookPage() {
     setCanRedo(redoStackRef.current.length > 0)
   }
 
+  /** Switches the active tool — leaving 'text' tears down the on-canvas cursor and keyboard panel. */
+  function selectTool(t: Tool) {
+    setTool(t)
+    if (t === 'text') {
+      setShowKeyboard(true)
+    } else {
+      setShowKeyboard(false)
+      setTextCursor(null)
+    }
+  }
+
+  /** Draws one character onto the canvas at the text cursor and advances it — the on-canvas
+   *  equivalent of a stroke, so it gets its own undo snapshot like pen/highlighter input does. */
+  const insertChar = useCallback((ch: string) => {
+    const ctx = ctxRef.current
+    if (!ctx || !textCursor) return
+    pushUndoSnapshot()
+    ctx.font = `${FONT_SIZE[brushSize]}px sans-serif`
+    ctx.textBaseline = 'alphabetic'
+    ctx.fillStyle = color
+    ctx.fillText(ch, textCursor.x, textCursor.y)
+    const w = ctx.measureText(ch).width
+    textWidthStackRef.current.push(w)
+    setTextCursor({ x: textCursor.x + w, y: textCursor.y })
+    hasInkRef.current = true
+  }, [textCursor, brushSize, color])
+
+  /** Backspace in text mode: undo the last character's snapshot and walk the cursor back by its width. */
+  const eraseLastChar = useCallback(() => {
+    const w = textWidthStackRef.current.pop()
+    if (w === undefined || !textCursor) return
+    undo()
+    setTextCursor({ x: textCursor.x - w, y: textCursor.y })
+  }, [textCursor])
+
+  const newTextLine = useCallback(() => {
+    if (!textCursor) return
+    textWidthStackRef.current = []
+    setTextCursor({ x: textLineStartXRef.current, y: textCursor.y + FONT_SIZE[brushSize] * 1.4 })
+  }, [textCursor, brushSize])
+
+  // Physical-keyboard shortcuts for the drawing tools, plus direct typing onto the canvas
+  // when the text tool is active. Skipped while a text field (title, etc.) has focus so
+  // normal typing isn't hijacked.
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      const target = e.target as HTMLElement | null
+      const typing = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
+      if (typing) return
+
+      const meta = e.ctrlKey || e.metaKey
+      if (meta && e.key.toLowerCase() === 'z') {
+        e.preventDefault()
+        if (e.shiftKey) redo()
+        else undo()
+        return
+      }
+      if (meta && e.key.toLowerCase() === 'y') {
+        e.preventDefault()
+        redo()
+        return
+      }
+
+      if (tool === 'text') {
+        if (e.key === 'Escape') { e.preventDefault(); selectTool('pen'); return }
+        if (!textCursor) return
+        if (e.key === 'Backspace') { e.preventDefault(); eraseLastChar(); return }
+        if (e.key === 'Enter') { e.preventDefault(); newTextLine(); return }
+        if (e.key.length === 1 && !meta) { e.preventDefault(); insertChar(e.key); return }
+        return
+      }
+
+      switch (e.key.toLowerCase()) {
+        case 'p': selectTool('pen'); break
+        case 'h': selectTool('highlighter'); break
+        case 'e': selectTool('eraser'); break
+        case '1': setBrushSize('thin'); break
+        case '2': setBrushSize('medium'); break
+        case '3': setBrushSize('thick'); break
+        case 'escape': if (viewing) setViewing(null); break
+        default: break
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [viewing, tool, textCursor, brushSize, color, insertChar, eraseLastChar, newTextLine])
+
+  /** Drives the on-screen keyboard panel — same insertion path as a physical keyboard. */
+  function pressKeyboardKey(key: string) {
+    insertChar(keyboardShift ? key.toUpperCase() : key)
+  }
+
+  function pressKeyboardBackspace() {
+    eraseLastChar()
+  }
+
+  function pressKeyboardSpace() {
+    insertChar(' ')
+  }
+
   function handlePointerDown(e: React.PointerEvent<HTMLCanvasElement>) {
+    if (tool === 'text') {
+      const point = pointFromEvent(e)
+      textWidthStackRef.current = []
+      textLineStartXRef.current = point.x
+      setTextCursor(point)
+      return
+    }
     try {
       // Throws NotFoundError if the pointer is already inactive by the time
       // this runs (e.g. a very fast click/tap) — capture is just a nice-to-
@@ -320,8 +454,8 @@ export default function NotebookPage() {
       if (aiCheck) fd.append('aiCheck', 'true')
 
       const res = await fetch('/api/notebook', { method: 'POST', body: fd })
-      const json = await res.json()
-      if (!res.ok || !json.success) throw new Error(json.error || 'Could not save')
+      const json = await safeJson(res)
+      if (!res.ok || !json.success) throw new Error(json.error || `Could not save (${res.status})`)
 
       toast.success(aiCheck ? 'Saved — AI checked it too' : 'Page saved')
       setTitle('')
@@ -338,8 +472,8 @@ export default function NotebookPage() {
   async function deleteNote(id: string) {
     try {
       const res = await fetch(`/api/notebook/${id}`, { method: 'DELETE' })
-      const json = await res.json()
-      if (!res.ok || !json.success) throw new Error(json.error || 'Could not delete')
+      const json = await safeJson(res)
+      if (!res.ok || !json.success) throw new Error(json.error || `Could not delete (${res.status})`)
       setNotes((prev) => prev.filter((n) => n._id !== id))
       if (viewing?._id === id) setViewing(null)
     } catch (err) {
@@ -372,8 +506,8 @@ export default function NotebookPage() {
             {COLORS.map((c) => (
               <button
                 key={c}
-                onClick={() => { setTool((t) => (t === 'eraser' ? 'pen' : t)); setColor(c) }}
-                className={`w-7 h-7 rounded-full border-2 ${tool !== 'eraser' && color === c ? 'border-gray-900' : 'border-transparent'}`}
+                onClick={() => { if (tool === 'eraser' || tool === 'text') selectTool('pen'); setColor(c) }}
+                className={`w-7 h-7 rounded-full border-2 ${tool !== 'eraser' && tool !== 'text' && color === c ? 'border-gray-900' : 'border-transparent'}`}
                 style={{ backgroundColor: c }}
                 title={c}
               />
@@ -382,25 +516,32 @@ export default function NotebookPage() {
 
           <div className="flex items-center gap-1 bg-gray-100 rounded-full p-0.5">
             <button
-              onClick={() => setTool('pen')}
+              onClick={() => selectTool('pen')}
               title="Pen"
               className={`p-1.5 rounded-full ${tool === 'pen' ? 'bg-white shadow-sm text-indigo-600' : 'text-gray-500'}`}
             >
               <PenLine className="w-3.5 h-3.5" />
             </button>
             <button
-              onClick={() => setTool('highlighter')}
+              onClick={() => selectTool('highlighter')}
               title="Highlighter"
               className={`p-1.5 rounded-full ${tool === 'highlighter' ? 'bg-white shadow-sm text-indigo-600' : 'text-gray-500'}`}
             >
               <HighlighterIcon className="w-3.5 h-3.5" />
             </button>
             <button
-              onClick={() => setTool('eraser')}
+              onClick={() => selectTool('eraser')}
               title="Eraser"
               className={`p-1.5 rounded-full ${tool === 'eraser' ? 'bg-white shadow-sm text-indigo-600' : 'text-gray-500'}`}
             >
               <Eraser className="w-3.5 h-3.5" />
+            </button>
+            <button
+              onClick={() => selectTool(tool === 'text' ? 'pen' : 'text')}
+              title="Type onto the page"
+              className={`p-1.5 rounded-full ${tool === 'text' ? 'bg-white shadow-sm text-indigo-600' : 'text-gray-500'}`}
+            >
+              <KeyboardIcon className="w-3.5 h-3.5" />
             </button>
           </div>
 
@@ -465,14 +606,82 @@ export default function NotebookPage() {
           })}
         </div>
 
-        <canvas
-          ref={canvasRef}
-          className="w-full h-[32rem] rounded-xl border border-gray-200 touch-none bg-white"
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerUp}
-          onPointerLeave={handlePointerUp}
-        />
+        <div className="relative">
+          <canvas
+            ref={canvasRef}
+            className={`w-full h-[32rem] rounded-xl border border-gray-200 touch-none bg-white ${tool === 'text' ? 'cursor-text' : ''}`}
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={handlePointerUp}
+            onPointerLeave={handlePointerUp}
+          />
+          {tool === 'text' && textCursor && (
+            <div
+              className="absolute w-0.5 animate-pulse pointer-events-none"
+              style={{
+                left: textCursor.x,
+                top: textCursor.y - FONT_SIZE[brushSize],
+                height: FONT_SIZE[brushSize] * 1.2,
+                backgroundColor: color,
+              }}
+            />
+          )}
+        </div>
+
+        {showKeyboard && (
+          <div className="mt-3 p-2.5 rounded-xl border border-gray-200 bg-gray-50">
+            <div className="flex items-center justify-between mb-2 px-1">
+              <p className="text-[11px] font-semibold text-gray-500 flex items-center gap-1">
+                <KeyboardIcon className="w-3 h-3" /> Tap the page to place the cursor, then type
+              </p>
+              <button onClick={() => selectTool('pen')} className="text-gray-400 hover:text-gray-700">
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <div className="space-y-1">
+              {KEYBOARD_ROWS.map((row, i) => (
+                <div key={i} className="flex justify-center gap-1">
+                  {row.map((k) => (
+                    <button
+                      key={k}
+                      onClick={() => pressKeyboardKey(k)}
+                      disabled={!textCursor}
+                      className="flex-1 max-w-10 h-9 rounded-lg bg-white border border-gray-200 text-sm font-medium text-gray-800 shadow-sm hover:bg-gray-100 active:bg-gray-200 disabled:opacity-40"
+                    >
+                      {keyboardShift ? k.toUpperCase() : k}
+                    </button>
+                  ))}
+                </div>
+              ))}
+              <div className="flex justify-center gap-1">
+                <button
+                  onClick={() => setKeyboardShift((v) => !v)}
+                  title="Shift"
+                  className={`flex-1 max-w-16 h-9 rounded-lg border text-sm font-medium flex items-center justify-center ${
+                    keyboardShift ? 'bg-indigo-600 border-indigo-600 text-white' : 'bg-white border-gray-200 text-gray-800 hover:bg-gray-100'
+                  }`}
+                >
+                  <ArrowBigUp className="w-4 h-4" />
+                </button>
+                <button
+                  onClick={pressKeyboardSpace}
+                  disabled={!textCursor}
+                  className="flex-[4] h-9 rounded-lg bg-white border border-gray-200 text-sm font-medium text-gray-800 shadow-sm hover:bg-gray-100 active:bg-gray-200 disabled:opacity-40"
+                >
+                  Space
+                </button>
+                <button
+                  onClick={pressKeyboardBackspace}
+                  disabled={!textCursor}
+                  title="Backspace"
+                  className="flex-1 max-w-16 h-9 rounded-lg bg-white border border-gray-200 text-sm font-medium text-gray-800 shadow-sm hover:bg-gray-100 active:bg-gray-200 disabled:opacity-40 flex items-center justify-center"
+                >
+                  <Delete className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         <div className="mt-3 grid grid-cols-1 sm:grid-cols-3 gap-2 items-start">
           <input
