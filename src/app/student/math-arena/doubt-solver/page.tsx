@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useRef, useEffect, useCallback } from 'react'
-import { Send, Loader2, Sparkles, Repeat, CheckCircle2, Mic, Square, ImagePlus, Clock, SquarePen } from 'lucide-react'
+import { Send, Loader2, Sparkles, Repeat, CheckCircle2, Mic, Square, ImagePlus, Clock, SquarePen, Search, Trash2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 
 interface Message {
@@ -62,6 +62,8 @@ export default function DoubtSolverPage() {
   const [imageUploading, setImageUploading] = useState(false)
   const [history, setHistory] = useState<DoubtSummary[]>([])
   const [historyLoading, setHistoryLoading] = useState(true)
+  const [historySearch, setHistorySearch] = useState('')
+  const [deletingId, setDeletingId] = useState<string | null>(null)
   const [threadLoading, setThreadLoading] = useState(false)
   const bottomRef = useRef<HTMLDivElement>(null)
   const recorderRef = useRef<MediaRecorder | null>(null)
@@ -124,6 +126,27 @@ export default function DoubtSolverPage() {
       setThreadLoading(false)
     }
   }
+
+  async function handleDeleteDoubt(e: React.MouseEvent, id: string) {
+    e.stopPropagation()
+    if (deletingId) return
+    setDeletingId(id)
+    try {
+      const res = await fetch(`/api/doubt-solver/${id}`, { method: 'DELETE' })
+      const json = await res.json()
+      if (!res.ok || !json.success) throw new Error(json.error || 'Could not delete')
+      setHistory((prev) => prev.filter((h) => h.id !== id))
+      if (id === doubtId) handleNewDoubt()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not delete')
+    } finally {
+      setDeletingId(null)
+    }
+  }
+
+  const filteredHistory = historySearch.trim()
+    ? history.filter((h) => h.firstQuestion?.toLowerCase().includes(historySearch.trim().toLowerCase()) || h.concept?.toLowerCase().includes(historySearch.trim().toLowerCase()))
+    : history
 
   async function handleAsk(e: React.FormEvent) {
     e.preventDefault()
@@ -485,6 +508,18 @@ export default function DoubtSolverPage() {
           </button>
         </div>
 
+        {history.length > 0 && (
+          <div className="px-3 pt-2 pb-1 relative">
+            <Search className="w-3.5 h-3.5 text-gray-300 absolute left-5 top-1/2 -translate-y-1/2" />
+            <input
+              value={historySearch}
+              onChange={(e) => setHistorySearch(e.target.value)}
+              placeholder="Search your doubts"
+              className="w-full pl-7 pr-2 py-1.5 rounded-lg border border-gray-200 text-xs"
+            />
+          </div>
+        )}
+
         <div className="flex-1 overflow-y-auto p-2 space-y-1">
           {historyLoading ? (
             <div className="flex items-center justify-center p-4">
@@ -492,21 +527,32 @@ export default function DoubtSolverPage() {
             </div>
           ) : history.length === 0 ? (
             <p className="text-xs text-gray-400 p-3">No doubts yet — ask your first one!</p>
+          ) : filteredHistory.length === 0 ? (
+            <p className="text-xs text-gray-400 p-3">No doubts match &quot;{historySearch}&quot;.</p>
           ) : (
-            history.map((h) => (
-              <button
+            filteredHistory.map((h) => (
+              <div
                 key={h.id}
-                onClick={() => handleSelectDoubt(h.id)}
-                className={`w-full text-left p-2.5 rounded-xl border transition-colors ${
+                className={`group relative w-full text-left p-2.5 rounded-xl border transition-colors ${
                   h.id === doubtId ? 'bg-indigo-50 border-indigo-200' : 'border-transparent hover:bg-gray-50'
                 }`}
               >
-                <p className="text-xs font-semibold text-gray-800 line-clamp-2">{h.firstQuestion || 'Doubt'}</p>
-                <div className="flex items-center justify-between mt-1.5">
-                  <span className="text-[10px] text-gray-400">{formatRelative(h.updatedAt)}</span>
-                  {h.status === 'resolved' && <CheckCircle2 className="w-3 h-3 text-emerald-500 flex-shrink-0" />}
-                </div>
-              </button>
+                <button onClick={() => handleSelectDoubt(h.id)} className="w-full text-left pr-5">
+                  <p className="text-xs font-semibold text-gray-800 line-clamp-2">{h.firstQuestion || 'Doubt'}</p>
+                  <div className="flex items-center justify-between mt-1.5">
+                    <span className="text-[10px] text-gray-400">{formatRelative(h.updatedAt)}</span>
+                    {h.status === 'resolved' && <CheckCircle2 className="w-3 h-3 text-emerald-500 flex-shrink-0" />}
+                  </div>
+                </button>
+                <button
+                  onClick={(e) => handleDeleteDoubt(e, h.id)}
+                  disabled={deletingId === h.id}
+                  title="Delete this doubt"
+                  className="absolute top-2 right-2 text-gray-300 hover:text-rose-500 opacity-0 group-hover:opacity-100 transition-opacity disabled:opacity-60"
+                >
+                  {deletingId === h.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <Trash2 className="w-3 h-3" />}
+                </button>
+              </div>
             ))
           )}
         </div>

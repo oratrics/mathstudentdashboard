@@ -87,6 +87,14 @@ export default function FlashcardsPage() {
   const [libraryFlipped, setLibraryFlipped] = useState<Record<string, boolean>>({})
   const [addingToDeck, setAddingToDeck] = useState<Record<string, boolean>>({})
 
+  // Spaced-repetition "due for review" queue — separate from the random
+  // deck draw above, driven by each card's SM-2 schedule on the backend.
+  const [dueCards, setDueCards] = useState<Flashcard[]>([])
+  const [dueCount, setDueCount] = useState(0)
+  const [dueIndex, setDueIndex] = useState(0)
+  const [dueFlipped, setDueFlipped] = useState(false)
+  const [showDueQueue, setShowDueQueue] = useState(false)
+
   const browseGradeEntry = GRADE_SYLLABUS.find((g) => g.grade === browseGrade) ?? GRADE_SYLLABUS[0]
   const browseTopicEntry = browseGradeEntry.topics.find((t) => t.name === browseTopic) ?? null
 
@@ -158,6 +166,49 @@ export default function FlashcardsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [topicFilter, search])
 
+  function loadDue() {
+    fetch('/api/flashcards/due')
+      .then((r) => r.json())
+      .then((json) => {
+        if (!json.success) return
+        setDueCards(json.data.flashcards)
+        setDueCount(json.data.dueCount)
+      })
+      .catch(() => {})
+  }
+
+  useEffect(() => { loadDue() }, [])
+
+  function startDueReview() {
+    setDueIndex(0)
+    setDueFlipped(false)
+    setShowDueQueue(true)
+  }
+
+  async function reviewDueCard(known: boolean) {
+    const card = dueCards[dueIndex]
+    if (!card) return
+    setFlashcards((prev) => prev.map((c) => (c._id === card._id ? { ...c, known } : c)))
+    try {
+      const res = await fetch(`/api/flashcards/${card._id}/review`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ known }),
+      })
+      if (!res.ok) throw new Error()
+    } catch {
+      toast.error('Could not save your review')
+    }
+    if (dueIndex + 1 >= dueCards.length) {
+      setShowDueQueue(false)
+      loadDue()
+      load()
+    } else {
+      setDueIndex((i) => i + 1)
+      setDueFlipped(false)
+    }
+  }
+
   async function toggleSave(card: Flashcard) {
     const nextSaved = !card.saved
     setFlashcards((prev) => prev.map((c) => (c._id === card._id ? { ...c, saved: nextSaved } : c)))
@@ -185,6 +236,7 @@ export default function FlashcardsPage() {
       body: JSON.stringify({ known }),
     })
     if (!res.ok) toast.error('Could not save your review')
+    else loadDue()
   }
 
   async function deleteCard(card: Flashcard) {
@@ -469,6 +521,62 @@ export default function FlashcardsPage() {
           ) : null}
         </div>
       </div>
+
+      {dueCount > 0 && (
+        <div className="card p-4 mb-5 flex items-center justify-between gap-3 bg-teal-50 border border-teal-200">
+          <div>
+            <p className="font-bold text-teal-900">{dueCount} card{dueCount === 1 ? '' : 's'} due for review today</p>
+            <p className="text-xs text-teal-700 mt-0.5">Spaced repetition — reviewing on schedule helps it stick.</p>
+          </div>
+          <button
+            onClick={startDueReview}
+            className="px-4 py-2 rounded-full bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold flex-shrink-0"
+          >
+            Start review
+          </button>
+        </div>
+      )}
+
+      {showDueQueue && dueCards[dueIndex] && (
+        <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-50" onClick={() => setShowDueQueue(false)}>
+          <div className="card max-w-md w-full p-6" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between mb-4">
+              <p className="text-xs font-semibold text-gray-400">Card {dueIndex + 1} of {dueCards.length}</p>
+              <button onClick={() => setShowDueQueue(false)} className="text-gray-400 hover:text-gray-700">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <button
+              onClick={() => setDueFlipped(true)}
+              className="w-full min-h-[160px] rounded-xl border border-gray-200 bg-gray-50 p-5 flex items-center justify-center text-center"
+            >
+              <p className={dueFlipped ? 'text-gray-800' : 'font-semibold text-gray-900 text-lg'}>
+                {dueFlipped ? dueCards[dueIndex].back : dueCards[dueIndex].front}
+              </p>
+            </button>
+            {!dueFlipped ? (
+              <button onClick={() => setDueFlipped(true)} className="mt-3 text-sm text-gray-400 w-full text-center">
+                Tap to reveal answer
+              </button>
+            ) : (
+              <div className="mt-4 grid grid-cols-2 gap-3">
+                <button
+                  onClick={() => reviewDueCard(false)}
+                  className="py-2.5 rounded-xl border border-rose-200 text-rose-600 font-semibold text-sm hover:bg-rose-50"
+                >
+                  Still learning
+                </button>
+                <button
+                  onClick={() => reviewDueCard(true)}
+                  className="py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm"
+                >
+                  Got it
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       <p className="font-bold text-gray-900 mb-3">Your deck</p>
 

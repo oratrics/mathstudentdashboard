@@ -6,7 +6,8 @@ import {
   Eraser, Trash2, Loader2, Sparkles, Save, X, Clock, Link2,
   Undo2, Redo2, Highlighter as HighlighterIcon, PenLine,
   AlignJustify, Grid3x3, Grip, Circle, CalendarDays, Filter,
-  Keyboard as KeyboardIcon, Delete, ArrowBigUp,
+  Keyboard as KeyboardIcon, Delete, ArrowBigUp, Minus, Square,
+  FilePlus2, ChevronLeft, ChevronRight, Layers,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 
@@ -30,10 +31,13 @@ interface PenNote {
     concept: string
     errorMessage: string
   }
+  notebookId: string | null
+  pageIndex: number
   createdAt: string
 }
 
-type Tool = 'pen' | 'highlighter' | 'eraser' | 'text'
+type Tool = 'pen' | 'highlighter' | 'eraser' | 'text' | 'line' | 'rect' | 'circle'
+const SHAPE_TOOLS: Tool[] = ['line', 'rect', 'circle']
 type BrushSize = 'thin' | 'medium' | 'thick'
 type PaperStyle = 'plain' | 'ruled' | 'grid' | 'dotted'
 type GalleryFilter = 'all' | 'doubt' | 'ai'
@@ -116,6 +120,25 @@ function paintPaper(ctx: CanvasRenderingContext2D, w: number, h: number, style: 
   ctx.restore()
 }
 
+/** Draws a line/rectangle/circle from `start` to `end` — the shape tools' live drag preview and final commit are the same call. */
+function drawShape(ctx: CanvasRenderingContext2D, kind: 'line' | 'rect' | 'circle', start: { x: number; y: number }, end: { x: number; y: number }, strokeStyle: string, lineWidth: number) {
+  ctx.globalAlpha = 1
+  ctx.strokeStyle = strokeStyle
+  ctx.lineWidth = lineWidth
+  ctx.beginPath()
+  if (kind === 'line') {
+    ctx.moveTo(start.x, start.y)
+    ctx.lineTo(end.x, end.y)
+  } else if (kind === 'rect') {
+    ctx.rect(start.x, start.y, end.x - start.x, end.y - start.y)
+  } else {
+    const rx = Math.abs(end.x - start.x) / 2
+    const ry = Math.abs(end.y - start.y) / 2
+    ctx.ellipse((start.x + end.x) / 2, (start.y + end.y) / 2, rx, ry, 0, 0, Math.PI * 2)
+  }
+  ctx.stroke()
+}
+
 export default function NotebookPage() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const ctxRef = useRef<CanvasRenderingContext2D | null>(null)
@@ -124,6 +147,8 @@ export default function NotebookPage() {
   const hasInkRef = useRef(false)
   const undoStackRef = useRef<ImageData[]>([])
   const redoStackRef = useRef<ImageData[]>([])
+  const shapeStartRef = useRef<{ x: number; y: number } | null>(null)
+  const shapeSnapshotRef = useRef<ImageData | null>(null)
 
   const [color, setColor] = useState(COLORS[0])
   const [tool, setTool] = useState<Tool>('pen')
@@ -142,6 +167,12 @@ export default function NotebookPage() {
   const [loadingNotes, setLoadingNotes] = useState(true)
   const [galleryFilter, setGalleryFilter] = useState<GalleryFilter>('all')
   const [viewing, setViewing] = useState<PenNote | null>(null)
+
+  const [notebookSessionId, setNotebookSessionId] = useState<string | null>(null)
+  const [currentPageIndex, setCurrentPageIndex] = useState(0)
+
+  const [viewingPages, setViewingPages] = useState<PenNote[]>([])
+  const [viewingIndex, setViewingIndex] = useState(0)
 
   const [showKeyboard, setShowKeyboard] = useState(false)
   const [keyboardShift, setKeyboardShift] = useState(false)
@@ -358,6 +389,10 @@ export default function NotebookPage() {
       // ignore
     }
     pushUndoSnapshot()
+    if (SHAPE_TOOLS.includes(tool)) {
+      shapeStartRef.current = pointFromEvent(e)
+      shapeSnapshotRef.current = undoStackRef.current[undoStackRef.current.length - 1] ?? null
+    }
     drawingRef.current = true
     lastPointRef.current = pointFromEvent(e)
   }
@@ -365,14 +400,26 @@ export default function NotebookPage() {
   function handlePointerMove(e: React.PointerEvent<HTMLCanvasElement>) {
     if (!drawingRef.current) return
     const ctx = ctxRef.current
-    const last = lastPointRef.current
-    if (!ctx || !last) return
+    if (!ctx) return
 
     const point = pointFromEvent(e)
+    const sizeMult = SIZE_MULTIPLIER[brushSize]
+
+    if (SHAPE_TOOLS.includes(tool) && shapeStartRef.current && shapeSnapshotRef.current) {
+      // Re-paint the pre-drag snapshot on every move so the live preview
+      // replaces itself instead of stacking up one shape per pixel moved.
+      ctx.putImageData(shapeSnapshotRef.current, 0, 0)
+      drawShape(ctx, tool as 'line' | 'rect' | 'circle', shapeStartRef.current, point, color, BASE_WIDTH * sizeMult)
+      lastPointRef.current = point
+      hasInkRef.current = true
+      return
+    }
+
+    const last = lastPointRef.current
+    if (!last) return
     // Real pressure from a stylus (pointerType 'pen'); mouse/touch report 0,
     // so those fall back to a comfortable mid-weight line instead of nothing.
     const pressure = e.pressure > 0 ? e.pressure : 0.5
-    const sizeMult = SIZE_MULTIPLIER[brushSize]
 
     if (tool === 'eraser') {
       ctx.globalAlpha = 1
@@ -401,6 +448,8 @@ export default function NotebookPage() {
   function handlePointerUp() {
     drawingRef.current = false
     lastPointRef.current = null
+    shapeStartRef.current = null
+    shapeSnapshotRef.current = null
   }
 
   function clearCanvas() {
@@ -434,7 +483,8 @@ export default function NotebookPage() {
     setCanRedo(false)
   }
 
-  async function savePage() {
+  /** Shared by "Save page" (finishes) and "Save & add page" (keeps the notebook session going). */
+  async function performSave(continueSession: boolean) {
     if (!hasInkRef.current) {
       toast.error('Draw something first')
       return
@@ -447,20 +497,35 @@ export default function NotebookPage() {
       const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
       if (!blob) throw new Error('Could not export the page')
 
+      // A session id ties multiple pages into one notebook — generated on
+      // the first page of a session and reused for every page after.
+      const sessionId = notebookSessionId
+        ?? (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`)
+
       const fd = new FormData()
       fd.append('page', blob, 'page.png')
       if (title.trim()) fd.append('title', title.trim())
       if (linkedDoubtId) fd.append('doubtId', linkedDoubtId)
       if (aiCheck) fd.append('aiCheck', 'true')
+      fd.append('notebookId', sessionId)
+      fd.append('pageIndex', String(currentPageIndex))
 
       const res = await fetch('/api/notebook', { method: 'POST', body: fd })
       const json = await safeJson(res)
       if (!res.ok || !json.success) throw new Error(json.error || `Could not save (${res.status})`)
 
-      toast.success(aiCheck ? 'Saved — AI checked it too' : 'Page saved')
-      setTitle('')
-      setLinkedDoubtId('')
       resetForNextPage()
+      if (continueSession) {
+        toast.success(`Page ${currentPageIndex + 1} saved — keep going`)
+        setNotebookSessionId(sessionId)
+        setCurrentPageIndex((i) => i + 1)
+      } else {
+        toast.success(aiCheck ? 'Saved — AI checked it too' : 'Page saved')
+        setNotebookSessionId(null)
+        setCurrentPageIndex(0)
+        setTitle('')
+        setLinkedDoubtId('')
+      }
       loadNotes()
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Something went wrong')
@@ -469,16 +534,48 @@ export default function NotebookPage() {
     }
   }
 
+  const savePage = () => performSave(false)
+  const addPage = () => performSave(true)
+
   async function deleteNote(id: string) {
     try {
       const res = await fetch(`/api/notebook/${id}`, { method: 'DELETE' })
       const json = await safeJson(res)
       if (!res.ok || !json.success) throw new Error(json.error || `Could not delete (${res.status})`)
       setNotes((prev) => prev.filter((n) => n._id !== id))
-      if (viewing?._id === id) setViewing(null)
+      if (viewing?._id === id) {
+        setViewing(null)
+        setViewingPages([])
+        setViewingIndex(0)
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Something went wrong')
     }
+  }
+
+  /** Opens the viewer — if this page belongs to a multi-page notebook, fetches every sibling page for Prev/Next navigation. */
+  async function openViewing(n: PenNote) {
+    setViewing(n)
+    setViewingPages([n])
+    setViewingIndex(0)
+    if (!n.notebookId) return
+    try {
+      const res = await fetch(`/api/notebook/by-notebook/${n.notebookId}`)
+      const json = await safeJson(res)
+      if (!res.ok || !json.success || !json.data.notes?.length) return
+      const pages: PenNote[] = json.data.notes
+      setViewingPages(pages)
+      const idx = pages.findIndex((p) => p._id === n._id)
+      setViewingIndex(idx >= 0 ? idx : 0)
+    } catch {
+      // Sibling fetch failing just means no Prev/Next — the single page still shows fine.
+    }
+  }
+
+  function goToViewingPage(index: number) {
+    if (index < 0 || index >= viewingPages.length) return
+    setViewingIndex(index)
+    setViewing(viewingPages[index])
   }
 
   const visibleNotes = notes.filter((n) => {
@@ -542,6 +639,30 @@ export default function NotebookPage() {
               className={`p-1.5 rounded-full ${tool === 'text' ? 'bg-white shadow-sm text-indigo-600' : 'text-gray-500'}`}
             >
               <KeyboardIcon className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <div className="flex items-center gap-1 bg-gray-100 rounded-full p-0.5">
+            <button
+              onClick={() => selectTool('line')}
+              title="Line"
+              className={`p-1.5 rounded-full ${tool === 'line' ? 'bg-white shadow-sm text-indigo-600' : 'text-gray-500'}`}
+            >
+              <Minus className="w-3.5 h-3.5" />
+            </button>
+            <button
+              onClick={() => selectTool('rect')}
+              title="Rectangle"
+              className={`p-1.5 rounded-full ${tool === 'rect' ? 'bg-white shadow-sm text-indigo-600' : 'text-gray-500'}`}
+            >
+              <Square className="w-3.5 h-3.5" />
+            </button>
+            <button
+              onClick={() => selectTool('circle')}
+              title="Circle"
+              className={`p-1.5 rounded-full ${tool === 'circle' ? 'bg-white shadow-sm text-indigo-600' : 'text-gray-500'}`}
+            >
+              <Circle className="w-3.5 h-3.5" />
             </button>
           </div>
 
@@ -710,14 +831,31 @@ export default function NotebookPage() {
           </label>
         </div>
 
-        <button
-          onClick={savePage}
-          disabled={saving}
-          className="mt-2 w-full py-2.5 rounded-xl gradient-primary text-white font-semibold disabled:opacity-50 flex items-center justify-center gap-2"
-        >
-          {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-          {saving ? (aiCheck ? 'Saving & checking...' : 'Saving...') : 'Save page'}
-        </button>
+        {notebookSessionId && (
+          <p className="mt-2 text-xs font-semibold text-indigo-600 flex items-center gap-1">
+            <Layers className="w-3 h-3" /> Notebook in progress — page {currentPageIndex + 1}
+          </p>
+        )}
+
+        <div className="mt-2 flex gap-2">
+          <button
+            onClick={addPage}
+            disabled={saving}
+            title="Save this page and start a new blank page in the same notebook"
+            className="flex-1 py-2.5 rounded-xl border border-indigo-200 text-indigo-700 font-semibold disabled:opacity-50 flex items-center justify-center gap-2 hover:bg-indigo-50"
+          >
+            {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <FilePlus2 className="w-4 h-4" />}
+            Save &amp; add page
+          </button>
+          <button
+            onClick={savePage}
+            disabled={saving}
+            className="flex-1 py-2.5 rounded-xl gradient-primary text-white font-semibold disabled:opacity-50 flex items-center justify-center gap-2"
+          >
+            {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+            {saving ? (aiCheck ? 'Saving & checking...' : 'Saving...') : notebookSessionId ? 'Save last page' : 'Save page'}
+          </button>
+        </div>
       </div>
 
       <div className="mt-8">
@@ -753,9 +891,14 @@ export default function NotebookPage() {
         ) : (
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
             {visibleNotes.map((n) => (
-              <button key={n._id} onClick={() => setViewing(n)} className="card p-2 text-left hover:shadow-md transition-shadow">
+              <button key={n._id} onClick={() => openViewing(n)} className="card p-2 text-left hover:shadow-md transition-shadow">
                 <div className="relative w-full h-24 rounded-lg overflow-hidden bg-gray-50 border border-gray-100">
                   <Image src={n.imageUrl} alt="" fill className="object-contain" unoptimized />
+                  {n.pageIndex > 0 && (
+                    <span className="absolute top-1 right-1 text-[9px] font-bold text-white bg-indigo-600/90 px-1.5 py-0.5 rounded-full flex items-center gap-0.5">
+                      <Layers className="w-2 h-2" /> Pg {n.pageIndex + 1}
+                    </span>
+                  )}
                 </div>
                 <p className="text-xs font-medium text-gray-800 truncate mt-1.5">{n.title || 'Untitled page'}</p>
                 <div className="flex items-center justify-between mt-0.5">
@@ -780,7 +923,14 @@ export default function NotebookPage() {
         <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-50" onClick={() => setViewing(null)}>
           <div className="card max-w-lg w-full max-h-[85vh] overflow-y-auto p-5" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-start justify-between mb-3">
-              <p className="font-bold text-gray-900">{viewing.title || 'Untitled page'}</p>
+              <div>
+                <p className="font-bold text-gray-900">{viewing.title || 'Untitled page'}</p>
+                {viewingPages.length > 1 && (
+                  <p className="text-xs text-gray-400 mt-0.5 flex items-center gap-1">
+                    <Layers className="w-3 h-3" /> Page {viewingIndex + 1} of {viewingPages.length}
+                  </p>
+                )}
+              </div>
               <div className="flex items-center gap-2">
                 <button onClick={() => deleteNote(viewing._id)} className="text-gray-400 hover:text-rose-600">
                   <Trash2 className="w-4 h-4" />
@@ -790,8 +940,28 @@ export default function NotebookPage() {
                 </button>
               </div>
             </div>
-            <div className="relative w-full h-64 rounded-xl overflow-hidden bg-gray-50 border border-gray-100">
-              <Image src={viewing.imageUrl} alt="" fill className="object-contain" unoptimized />
+            <div className="relative">
+              <div className="relative w-full h-64 rounded-xl overflow-hidden bg-gray-50 border border-gray-100">
+                <Image src={viewing.imageUrl} alt="" fill className="object-contain" unoptimized />
+              </div>
+              {viewingPages.length > 1 && (
+                <>
+                  <button
+                    onClick={() => goToViewingPage(viewingIndex - 1)}
+                    disabled={viewingIndex === 0}
+                    className="absolute left-1 top-1/2 -translate-y-1/2 p-1.5 rounded-full bg-white/90 shadow disabled:opacity-30 hover:bg-white"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                  <button
+                    onClick={() => goToViewingPage(viewingIndex + 1)}
+                    disabled={viewingIndex === viewingPages.length - 1}
+                    className="absolute right-1 top-1/2 -translate-y-1/2 p-1.5 rounded-full bg-white/90 shadow disabled:opacity-30 hover:bg-white"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </>
+              )}
             </div>
 
             {viewing.aiCheck.status === 'solved' && (

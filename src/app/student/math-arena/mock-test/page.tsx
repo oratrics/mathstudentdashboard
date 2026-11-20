@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import {
   Loader2, CheckCircle2, XCircle, Timer, RotateCcw, Sparkles, ArrowRight, ArrowLeft,
-  ListChecks, Clock, X, Plus, History, ChevronDown,
+  ListChecks, Clock, X, Plus, History, ChevronDown, Flag,
   Hash, PieChart, Sigma, Shapes, Ruler, BarChart3, Dices, BookOpen, type LucideIcon,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
@@ -16,6 +16,7 @@ interface Question {
   type: 'mcq' | 'short_answer'
   options?: string[]
   points?: number
+  flagged?: boolean
 }
 
 interface Result {
@@ -81,6 +82,13 @@ interface TopicPick {
 
 const COUNT_PRESETS = [5, 10, 15, 20, 30]
 const DURATION_PRESETS = [10, 20, 30, 45, 60]
+type Difficulty = 'easy' | 'medium' | 'hard'
+const DIFFICULTY_OPTIONS: { key: Difficulty | null; label: string }[] = [
+  { key: null, label: 'Mixed' },
+  { key: 'easy', label: 'Easy' },
+  { key: 'medium', label: 'Medium' },
+  { key: 'hard', label: 'Hard' },
+]
 /** Backend keeps only the first 5 topics it is sent — don't let the UI promise more. */
 const MAX_TOPICS = 5
 
@@ -144,6 +152,7 @@ export default function MockTestPage() {
   }, [])
   const [count, setCount] = useState(10)
   const [durationMinutes, setDurationMinutes] = useState(20)
+  const [difficulty, setDifficulty] = useState<Difficulty | null>(null)
   const [starting, setStarting] = useState(false)
 
   const [testId, setTestId] = useState<string | null>(null)
@@ -268,6 +277,7 @@ export default function MockTestPage() {
     setStarting(true)
     try {
       const body: Record<string, unknown> = { mode, count, durationMinutes }
+      if (difficulty) body.difficulty = difficulty
       if (mode === 'topics') {
         if (picks.length === 0) {
           toast.error('Pick at least one topic')
@@ -300,6 +310,46 @@ export default function MockTestPage() {
       toast.error(err instanceof Error ? err.message : 'Something went wrong')
     } finally {
       setStarting(false)
+    }
+  }
+
+  // Dashboard's "Continue where you left off" deep-links here with
+  // ?resume=<testId> for a test that's still in_progress — load it straight
+  // into the answering stage instead of the setup screen.
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get('resume')
+    if (!id) return
+    fetch(`/api/mock-test/${id}`)
+      .then((r) => r.json())
+      .then((json) => {
+        if (!json.success || json.data.status !== 'in_progress') return
+        const expiry = new Date(json.data.expiresAt).getTime()
+        setTestId(json.data.testId)
+        setTopics(json.data.topics)
+        setTopicLabels(Object.fromEntries(json.data.topics.map((t: string) => [t, t])))
+        setQuestions(json.data.questions)
+        setExpiresAt(expiry)
+        setTotalMs(Math.max(0, expiry - Date.now()))
+        setRemainingMs(expiry - Date.now())
+        submittingRef.current = false
+        setStage('answering')
+      })
+      .catch(() => {})
+  }, [])
+
+  async function toggleFlag(q: Question) {
+    const next = !q.flagged
+    setQuestions((prev) => prev.map((x) => (x.id === q.id ? { ...x, flagged: next } : x)))
+    if (!testId) return
+    try {
+      const res = await fetch(`/api/mock-test/${testId}/flag`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ questionId: q.id, flagged: next }),
+      })
+      if (!res.ok) throw new Error()
+    } catch {
+      setQuestions((prev) => prev.map((x) => (x.id === q.id ? { ...x, flagged: !next } : x)))
     }
   }
 
@@ -676,6 +726,25 @@ export default function MockTestPage() {
                 </div>
               </div>
 
+              <div className="mb-5">
+                <h4 className="text-base font-bold text-gray-900 mb-2">Difficulty</h4>
+                <div className="flex flex-wrap gap-2">
+                  {DIFFICULTY_OPTIONS.map((d) => (
+                    <button
+                      key={d.label}
+                      onClick={() => setDifficulty(d.key)}
+                      className={`px-4 py-2 rounded-full text-sm font-semibold border transition-colors ${
+                        difficulty === d.key
+                          ? 'border-indigo-600 bg-indigo-50 text-indigo-700'
+                          : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50'
+                      }`}
+                    >
+                      {d.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               <button
                 onClick={startTest}
                 disabled={starting || (mode === 'topics' && picks.length === 0)}
@@ -783,17 +852,26 @@ export default function MockTestPage() {
               {questions.map((q, i) => {
                 const answered = (answers[q.id] ?? '').trim() !== ''
                 return (
-                  <div key={q.id} className="card p-6">
-                    <p className="text-lg sm:text-xl font-bold text-gray-900 mb-4 flex items-start gap-3">
-                      <span
-                        className={`flex-shrink-0 w-8 h-8 rounded-full text-sm font-bold flex items-center justify-center mt-0.5 transition-colors ${
-                          answered ? 'bg-indigo-600 text-white' : 'bg-indigo-50 text-indigo-600'
-                        }`}
+                  <div key={q.id} className={`card p-6 ${q.flagged ? 'ring-2 ring-amber-300' : ''}`}>
+                    <div className="flex items-start justify-between gap-3 mb-4">
+                      <p className="text-lg sm:text-xl font-bold text-gray-900 flex items-start gap-3">
+                        <span
+                          className={`flex-shrink-0 w-8 h-8 rounded-full text-sm font-bold flex items-center justify-center mt-0.5 transition-colors ${
+                            answered ? 'bg-indigo-600 text-white' : 'bg-indigo-50 text-indigo-600'
+                          }`}
+                        >
+                          {i + 1}
+                        </span>
+                        {q.instruction}
+                      </p>
+                      <button
+                        onClick={() => toggleFlag(q)}
+                        title={q.flagged ? 'Unmark for review' : 'Mark for review'}
+                        className={`flex-shrink-0 p-1.5 rounded-full ${q.flagged ? 'text-amber-500' : 'text-gray-300 hover:text-amber-400'}`}
                       >
-                        {i + 1}
-                      </span>
-                      {q.instruction}
-                    </p>
+                        <Flag className={`w-4 h-4 ${q.flagged ? 'fill-amber-400' : ''}`} />
+                      </button>
+                    </div>
                     {q.type === 'mcq' && q.options ? (
                       <div className="grid grid-cols-2 gap-3">
                         {q.options.map((opt) => (

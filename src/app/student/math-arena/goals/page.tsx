@@ -43,6 +43,7 @@ const TOPIC_ICONS: Record<string, string> = {
 }
 
 const GOAL_PRESETS = [10, 20, 30, 50]
+const MONTHLY_GOAL_PRESETS = [50, 100, 150, 250]
 
 export default function GoalsPage() {
   const [goal, setGoal] = useState<Goal | null>(null)
@@ -52,18 +53,27 @@ export default function GoalsPage() {
   const [targetInput, setTargetInput] = useState('')
   const [saving, setSaving] = useState(false)
 
+  const [monthlyGoal, setMonthlyGoal] = useState<Goal | null>(null)
+  const [monthlyTargetInput, setMonthlyTargetInput] = useState('')
+  const [savingMonthly, setSavingMonthly] = useState(false)
+
   const labelByKey = new Map(tree.map((n) => [n.key, n.label]))
 
   useEffect(() => {
     Promise.all([
       fetch('/api/progress/goal').then((res) => res.json()),
+      fetch('/api/progress/monthly-goal').then((res) => res.json()),
       fetch('/api/progress/skill-tree').then((res) => res.json()),
       fetch('/api/progress').then((res) => res.json()),
     ])
-      .then(([goalJson, treeJson, progressJson]) => {
+      .then(([goalJson, monthlyJson, treeJson, progressJson]) => {
         if (goalJson.success) {
           setGoal(goalJson.data)
           setTargetInput(String(goalJson.data.target || ''))
+        }
+        if (monthlyJson.success) {
+          setMonthlyGoal(monthlyJson.data)
+          setMonthlyTargetInput(String(monthlyJson.data.target || ''))
         }
         if (treeJson.success) setTree(treeJson.data.tree)
         if (progressJson.success) setProgress(progressJson.data)
@@ -96,7 +106,32 @@ export default function GoalsPage() {
     }
   }
 
+  async function persistMonthlyGoal(target: number) {
+    if (!Number.isFinite(target) || target < 0) {
+      toast.error('Enter a valid number of problems')
+      return
+    }
+    setSavingMonthly(true)
+    try {
+      const res = await fetch('/api/progress/monthly-goal', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ target }),
+      })
+      const json = await res.json()
+      if (!res.ok || !json.success) throw new Error(json.error || 'Could not save goal')
+      setMonthlyGoal(json.data)
+      setMonthlyTargetInput(String(json.data.target || ''))
+      toast.success('Monthly goal saved')
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Something went wrong')
+    } finally {
+      setSavingMonthly(false)
+    }
+  }
+
   const pct = goal && goal.target > 0 ? Math.min(100, Math.round((goal.completed / goal.target) * 100)) : 0
+  const monthlyPct = monthlyGoal && monthlyGoal.target > 0 ? Math.min(100, Math.round((monthlyGoal.completed / monthlyGoal.target) * 100)) : 0
   const masteredCount = tree.filter((n) => n.mastered).length
   const treePct = tree.length > 0 ? Math.round((masteredCount / tree.length) * 100) : 0
   const nextToUnlock = tree.find((n) => !n.unlocked && !n.mastered)
@@ -189,6 +224,77 @@ export default function GoalsPage() {
                   className="px-4 py-2.5 rounded-xl gradient-primary text-white text-sm font-semibold disabled:opacity-50 flex items-center gap-2"
                 >
                   {saving && <Loader2 className="w-4 h-4 animate-spin" />}
+                  Save
+                </button>
+              </form>
+            </div>
+
+            <div className="card p-6">
+              <div className="flex items-center gap-2 mb-4">
+                <div className="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                  <Target className="w-4 h-4" />
+                </div>
+                <h2 className="font-bold text-gray-900">This month&apos;s goal</h2>
+              </div>
+
+              {monthlyGoal && monthlyGoal.target > 0 ? (
+                <>
+                  <p className="text-sm text-gray-500 mb-2">
+                    <span className="font-bold text-gray-900 text-lg">{monthlyGoal.completed}</span> / {monthlyGoal.target} problems
+                    {monthlyGoal.achieved && <span className="ml-2 text-emerald-600 font-semibold">🎉 Goal reached!</span>}
+                  </p>
+                  <div className="h-3 rounded-full bg-gray-100 overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all ${monthlyGoal.achieved ? 'bg-emerald-500' : 'gradient-primary'}`}
+                      style={{ width: `${monthlyPct}%` }}
+                    />
+                  </div>
+                  <p className="text-xs text-gray-400 mt-1.5">{monthlyPct}% complete</p>
+                </>
+              ) : (
+                <p className="text-sm text-gray-400 mb-2">No monthly goal set yet — pick a target below.</p>
+              )}
+
+              <label className="block text-xs font-semibold text-gray-500 mt-5 mb-2">Quick pick</label>
+              <div className="flex flex-wrap gap-2">
+                {MONTHLY_GOAL_PRESETS.map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() => persistMonthlyGoal(p)}
+                    disabled={savingMonthly}
+                    className={`px-4 py-2 rounded-xl border text-sm font-semibold transition-all disabled:opacity-50 ${
+                      monthlyGoal?.target === p ? 'border-indigo-600 bg-indigo-50 text-indigo-700' : 'border-gray-200 text-gray-600 hover:border-gray-300'
+                    }`}
+                  >
+                    {p} problems
+                  </button>
+                ))}
+              </div>
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  persistMonthlyGoal(Number.parseInt(monthlyTargetInput, 10))
+                }}
+                className="flex items-center gap-2 mt-3"
+              >
+                <input
+                  type="number"
+                  min={0}
+                  max={5000}
+                  value={monthlyTargetInput}
+                  onChange={(e) => setMonthlyTargetInput(e.target.value)}
+                  placeholder="Custom target"
+                  disabled={savingMonthly}
+                  className="flex-1 px-4 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-200 disabled:opacity-50"
+                />
+                <button
+                  type="submit"
+                  disabled={savingMonthly}
+                  className="px-4 py-2.5 rounded-xl gradient-primary text-white text-sm font-semibold disabled:opacity-50 flex items-center gap-2"
+                >
+                  {savingMonthly && <Loader2 className="w-4 h-4 animate-spin" />}
                   Save
                 </button>
               </form>

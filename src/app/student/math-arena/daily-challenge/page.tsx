@@ -420,6 +420,28 @@ export default function DailyChallengePage() {
     }
   }
 
+  const [challengingFriend, setChallengingFriend] = useState(false)
+
+  /** Invites a friend to try today's challenge — shares a link, not the question/answer itself. */
+  async function challengeFriend() {
+    if (challengingFriend) return
+    setChallengingFriend(true)
+    try {
+      const text = `I'm doing today's Math Arena Daily Challenge${challenge ? ` (${challenge.topic})` : ''} — think you can get it right? 🧮`
+      const url = `${window.location.origin}/student/math-arena/daily-challenge`
+      if (navigator.share) {
+        await navigator.share({ text, url })
+        return
+      }
+      await navigator.clipboard.writeText(`${text}\n${url}`)
+      toast.success('Invite link copied')
+    } catch {
+      // Share sheet dismissed — nothing to report.
+    } finally {
+      setChallengingFriend(false)
+    }
+  }
+
   async function shareResult() {
     if (!result || !challenge || sharing) return
     const streak = history?.streak || 0
@@ -492,11 +514,23 @@ export default function DailyChallengePage() {
           <h1 className="mt-0.5 text-2xl sm:text-3xl font-bold tracking-tight">Daily Challenge</h1>
           <p className="mt-1 text-sm text-white/80 max-w-xl">One new AI-generated question every day, for every student.</p>
         </div>
-        {history && history.streak > 0 && (
-          <span className="ml-auto flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1.5 text-sm font-semibold">
-            🔥 {history.streak}-day streak
-          </span>
-        )}
+        <div className="ml-auto flex items-center gap-2">
+          {history && history.streak > 0 && (
+            <span className="flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1.5 text-sm font-semibold">
+              🔥 {history.streak}-day streak
+            </span>
+          )}
+          {available && challenge && (
+            <button
+              onClick={challengeFriend}
+              disabled={challengingFriend}
+              className="flex items-center gap-1.5 rounded-full bg-white/15 hover:bg-white/25 transition-colors px-3 py-1.5 text-sm font-semibold disabled:opacity-60"
+            >
+              {challengingFriend ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Share2 className="w-3.5 h-3.5" />}
+              Challenge a friend
+            </button>
+          )}
+        </div>
       </div>
 
       {loading ? (

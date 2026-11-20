@@ -44,22 +44,21 @@ interface OpponentProfile {
   emoji: string
 }
 
-interface PowerUp {
-  id: string
-  name: string
-  description: string
-  effect: string
-  icon: string
-  bonus: number
-}
-
-interface Achievement {
-  id: string
-  name: string
+interface DuelAchievement {
+  key: string
+  label: string
   description: string
   icon: string
   unlocked: boolean
-  progress: number
+  earnedAt: string | null
+}
+
+interface LeaderboardEntry {
+  rank: number
+  studentId: string
+  name: string
+  wins: number
+  winRate: number
 }
 
 type Stage = 'setup' | 'answering' | 'result' | 'history' | 'opponent-select'
@@ -95,25 +94,6 @@ const OPPONENT_PROFILES: Record<Difficulty, OpponentProfile> = {
     emoji: '⚡'
   }
 }
-
-// Available power-ups
-const POWER_UPS: PowerUp[] = [
-  { id: '1', name: 'Double Points', description: 'Earn 2x points for next duel', effect: '2x', icon: '💰', bonus: 2 },
-  { id: '2', name: 'Extra Time', description: '+30 seconds to your time', effect: '+30s', icon: '⏱️', bonus: 30 },
-  { id: '3', name: 'Skip Question', description: 'Skip one difficult question', effect: 'Skip', icon: '⏭️', bonus: 1 },
-  { id: '4', name: 'Focus Mode', description: 'Hide opponent score during duel', effect: 'Hide', icon: '🎯', bonus: 0 },
-  { id: '5', name: 'Speed Boost', description: '-50% time for faster questions', effect: '-50%', icon: '🚀', bonus: 0.5 }
-]
-
-// Achievements
-const ACHIEVEMENTS: Achievement[] = [
-  { id: '1', name: 'First Duel', description: 'Complete your first duel', icon: '🎯', unlocked: true, progress: 100 },
-  { id: '2', name: 'Streak Master', description: 'Get 5 consecutive wins', icon: '🔥', unlocked: false, progress: 0 },
-  { id: '3', name: 'Perfect Score', description: 'Answer all questions correctly', icon: '💯', unlocked: false, progress: 0 },
-  { id: '4', name: 'Speed Demon', description: 'Complete duel in under 2 minutes', icon: '⚡', unlocked: false, progress: 0 },
-  { id: '5', name: 'Brain Master', description: 'Win 10 duels on Hard difficulty', icon: '🧠', unlocked: false, progress: 0 },
-  { id: '6', name: 'Topic Expert', description: 'Master all topics (≥70% accuracy each)', icon: '🏆', unlocked: false, progress: 0 }
-]
 
 const DIFFICULTIES: { key: Difficulty; label: string; hint: string }[] = [
   { key: 'easy', label: 'Easy', hint: 'Slow, often wrong — a warm-up win' },
@@ -169,9 +149,15 @@ export default function DuelPage() {
   const [duelHistory, setDuelHistory] = useState<DuelHistory[]>([])
   const [loadingHistory, setLoadingHistory] = useState(false)
   const [elapsedMs, setElapsedMs] = useState(0)
-  const [selectedPowerUps, setSelectedPowerUps] = useState<string[]>([])
   const [showAchievements, setShowAchievements] = useState(false)
-  const [showPowerUps, setShowPowerUps] = useState(false)
+  const [duelAchievements, setDuelAchievements] = useState<DuelAchievement[]>([])
+  const [newAchievements, setNewAchievements] = useState<DuelAchievement[]>([])
+  const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([])
+  const [myRank, setMyRank] = useState<{ rank: number; wins: number; winRate: number } | null>(null)
+  const [fiftyFiftyUsed, setFiftyFiftyUsed] = useState(false)
+  const [extraTimeUsed, setExtraTimeUsed] = useState(false)
+  const [eliminatedOptions, setEliminatedOptions] = useState<Record<string, string[]>>({})
+  const [usingPowerUp, setUsingPowerUp] = useState(false)
   const [combo, setCombo] = useState(0)
   const [multiplier, setMultiplier] = useState(1)
 
@@ -194,13 +180,73 @@ export default function DuelPage() {
     try {
       const res = await fetch('/api/duel/history')
       const json = await res.json()
-      if (res.ok && json.duels) {
-        setDuelHistory(json.duels)
+      if (res.ok && json.success) {
+        setDuelHistory(json.data.duels)
       }
     } catch (err) {
       console.error('Failed to load history:', err)
     } finally {
       setLoadingHistory(false)
+    }
+  }
+
+  function fetchAchievements() {
+    fetch('/api/duel/achievements')
+      .then((r) => r.json())
+      .then((json) => { if (json.success) setDuelAchievements(json.data.achievements) })
+      .catch(() => {})
+  }
+
+  function fetchLeaderboard() {
+    fetch('/api/duel/leaderboard')
+      .then((r) => r.json())
+      .then((json) => {
+        if (!json.success) return
+        setLeaderboard(json.data.leaderboard)
+        setMyRank(json.data.myRank)
+      })
+      .catch(() => {})
+  }
+
+  useEffect(() => { fetchDuelHistory(); fetchAchievements(); fetchLeaderboard() }, [])
+
+  async function activateFiftyFifty(questionId: string) {
+    if (!duelId || usingPowerUp || fiftyFiftyUsed) return
+    setUsingPowerUp(true)
+    try {
+      const res = await fetch(`/api/duel/${duelId}/power-up`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: 'fiftyFifty', questionId }),
+      })
+      const json = await res.json()
+      if (!res.ok || !json.success) throw new Error(json.error || 'Could not use power-up')
+      setFiftyFiftyUsed(true)
+      setEliminatedOptions((prev) => ({ ...prev, [questionId]: json.data.eliminateOptions }))
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Something went wrong')
+    } finally {
+      setUsingPowerUp(false)
+    }
+  }
+
+  async function activateExtraTime() {
+    if (!duelId || usingPowerUp || extraTimeUsed) return
+    setUsingPowerUp(true)
+    try {
+      const res = await fetch(`/api/duel/${duelId}/power-up`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: 'extraTime' }),
+      })
+      const json = await res.json()
+      if (!res.ok || !json.success) throw new Error(json.error || 'Could not use power-up')
+      setExtraTimeUsed(true)
+      toast.success('10 seconds will be deducted from your final time')
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Something went wrong')
+    } finally {
+      setUsingPowerUp(false)
     }
   }
 
@@ -231,6 +277,9 @@ export default function DuelPage() {
       setMaxScore(json.data.maxScore)
       setQuestions(json.data.questions)
       setAnswers({})
+      setFiftyFiftyUsed(false)
+      setExtraTimeUsed(false)
+      setEliminatedOptions({})
       startedAtRef.current = Date.now()
       setStage('answering')
     } catch (err) {
@@ -239,6 +288,29 @@ export default function DuelPage() {
       setStarting(false)
     }
   }
+
+  // Dashboard's "Continue where you left off" deep-links here with
+  // ?resume=<duelId> for a duel that's still in_progress.
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get('resume')
+    if (!id) return
+    fetch(`/api/duel/${id}`)
+      .then((r) => r.json())
+      .then((json) => {
+        if (!json.success || json.data.status !== 'in_progress') return
+        setDuelId(json.data.duelId)
+        setTopics(json.data.topics)
+        setMaxScore(json.data.maxScore)
+        setQuestions(json.data.questions)
+        setAnswers({})
+        setFiftyFiftyUsed(Boolean(json.data.powerUps?.fiftyFifty?.used))
+        setExtraTimeUsed(Boolean(json.data.powerUps?.extraTime?.used))
+        setEliminatedOptions({})
+        startedAtRef.current = Date.now()
+        setStage('answering')
+      })
+      .catch(() => {})
+  }, [])
 
   async function submitDuel() {
     if (!duelId || submitting) return
@@ -262,6 +334,8 @@ export default function DuelPage() {
       setOpponentTimeMs(json.data.opponentTimeMs)
       setWinner(json.data.winner)
       setResults(json.data.results)
+      setNewAchievements(json.data.newAchievements || [])
+      if (json.data.newAchievements?.length) fetchAchievements()
       setStage('result')
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Something went wrong')
@@ -278,12 +352,17 @@ export default function DuelPage() {
     setResults([])
     setCurrentQuestionIndex(0)
     setElapsedMs(0)
+    setFiftyFiftyUsed(false)
+    setExtraTimeUsed(false)
+    setEliminatedOptions({})
+    setNewAchievements([])
     startedAtRef.current = null
     if (timerIntervalRef.current) clearInterval(timerIntervalRef.current)
   }
 
   function viewHistory() {
     fetchDuelHistory()
+    fetchLeaderboard()
     setStage('history')
   }
 
@@ -354,12 +433,12 @@ export default function DuelPage() {
                 <button onClick={() => setShowAchievements(false)} className="text-gray-400 hover:text-gray-600">✕</button>
               </div>
               <div className="grid grid-cols-3 gap-3">
-                {ACHIEVEMENTS.map(ach => (
-                  <div key={ach.id} className={`p-3 rounded-lg text-center transition-all ${
+                {duelAchievements.map(ach => (
+                  <div key={ach.key} className={`p-3 rounded-lg text-center transition-all ${
                     ach.unlocked ? 'bg-white border-2 border-purple-400' : 'bg-gray-100 opacity-50'
-                  }`}>
+                  }`} title={ach.description}>
                     <p className="text-2xl mb-1">{ach.icon}</p>
-                    <p className="text-xs font-semibold text-gray-700">{ach.name}</p>
+                    <p className="text-xs font-semibold text-gray-700">{ach.label}</p>
                     {!ach.unlocked && <p className="text-xs text-gray-500 mt-1">Locked</p>}
                   </div>
                 ))}
@@ -367,37 +446,6 @@ export default function DuelPage() {
             </div>
           )}
 
-          {showPowerUps && (
-            <div className="card p-6 bg-gradient-to-br from-yellow-50 to-orange-50 border-2 border-yellow-400">
-              <div className="flex items-center justify-between mb-4">
-                <h3 className="text-lg font-bold text-gray-900">⚡ Power-Ups</h3>
-                <button onClick={() => setShowPowerUps(false)} className="text-gray-400 hover:text-gray-600">✕</button>
-              </div>
-              <div className="space-y-2">
-                {POWER_UPS.map(power => (
-                  <button
-                    key={power.id}
-                    onClick={() => setSelectedPowerUps(prev =>
-                      prev.includes(power.id) ? prev.filter(id => id !== power.id) : [...prev, power.id]
-                    )}
-                    className={`w-full p-3 rounded-lg border-2 text-left transition-all flex items-center gap-3 ${
-                      selectedPowerUps.includes(power.id)
-                        ? 'border-orange-500 bg-orange-100'
-                        : 'border-gray-200 bg-white hover:bg-gray-50'
-                    }`}
-                  >
-                    <span className="text-2xl">{power.icon}</span>
-                    <div className="flex-1">
-                      <p className="font-semibold text-sm text-gray-900">{power.name}</p>
-                      <p className="text-xs text-gray-600">{power.description}</p>
-                    </div>
-                    <span className="text-xs font-bold text-orange-600">{power.effect}</span>
-                  </button>
-                ))}
-              </div>
-              <p className="text-xs text-gray-600 mt-3 text-center">💡 Earn power-ups by winning duels!</p>
-            </div>
-          )}
 
           <div className="card p-6">
             <div className="flex gap-2 mb-5">
@@ -469,12 +517,9 @@ export default function DuelPage() {
             className="w-full px-3 py-2 rounded-xl border border-gray-200 text-sm mb-5"
           />
 
-            <button
-              onClick={() => setShowPowerUps(!showPowerUps)}
-              className="w-full py-2 rounded-lg border border-yellow-400 text-yellow-700 text-sm font-semibold mb-3 hover:bg-yellow-50 transition-colors flex items-center justify-center gap-2"
-            >
-              ⚡ Power-Ups ({selectedPowerUps.length})
-            </button>
+            <p className="w-full py-2 rounded-lg border border-yellow-300 bg-yellow-50 text-yellow-800 text-xs font-medium mb-3 text-center">
+              ⚡ Two power-ups available during the duel: 50-50 and Extra Time
+            </p>
 
             <button
               onClick={startDuel}
@@ -591,20 +636,24 @@ export default function DuelPage() {
                 <span className="text-2xl">🏆</span>
                 <h3 className="font-bold text-gray-900">Top Performers</h3>
               </div>
-              <div className="space-y-2 text-sm">
-                <div className="flex items-center justify-between p-2 bg-white rounded">
-                  <span>🥇 Lightning Brain</span>
-                  <span className="font-bold text-green-600">88%</span>
+              {leaderboard.length === 0 ? (
+                <p className="text-xs text-gray-500">Win a duel to appear on the leaderboard!</p>
+              ) : (
+                <div className="space-y-2 text-sm">
+                  {leaderboard.slice(0, 3).map((entry) => (
+                    <div key={entry.studentId} className="flex items-center justify-between p-2 bg-white rounded">
+                      <span>{entry.rank === 1 ? '🥇' : entry.rank === 2 ? '🥈' : '🥉'} {entry.name}</span>
+                      <span className="font-bold text-green-600">{entry.winRate}%</span>
+                    </div>
+                  ))}
+                  {myRank && myRank.rank > 3 && (
+                    <div className="flex items-center justify-between p-2 bg-white rounded border border-dashed border-green-300">
+                      <span>#{myRank.rank} You</span>
+                      <span className="font-bold text-green-600">{myRank.winRate}%</span>
+                    </div>
+                  )}
                 </div>
-                <div className="flex items-center justify-between p-2 bg-white rounded">
-                  <span>🥈 Math Master</span>
-                  <span className="font-bold text-blue-600">68%</span>
-                </div>
-                <div className="flex items-center justify-between p-2 bg-white rounded">
-                  <span>🥉 Swift Scholar</span>
-                  <span className="font-bold text-orange-600">45%</span>
-                </div>
-              </div>
+              )}
             </div>
           </div>
         </div>
@@ -643,9 +692,19 @@ export default function DuelPage() {
             <span className="text-sm font-semibold text-gray-600">
               Q{currentQuestionIndex + 1} of {questions.length}
             </span>
-            <span className="text-xs bg-indigo-100 text-indigo-700 px-2.5 py-1 rounded-full font-semibold">
-              vs {difficulty.toUpperCase()} opponent
-            </span>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={activateExtraTime}
+                disabled={extraTimeUsed || usingPowerUp}
+                title="Deduct 10 seconds from your final time"
+                className="text-xs font-semibold px-2.5 py-1 rounded-full border border-yellow-400 text-yellow-700 hover:bg-yellow-50 disabled:opacity-40 disabled:hover:bg-transparent"
+              >
+                ⏱️ {extraTimeUsed ? 'Extra Time used' : 'Use Extra Time'}
+              </button>
+              <span className="text-xs bg-indigo-100 text-indigo-700 px-2.5 py-1 rounded-full font-semibold">
+                vs {difficulty.toUpperCase()} opponent
+              </span>
+            </div>
           </div>
 
           <div className="space-y-6">
@@ -653,12 +712,24 @@ export default function DuelPage() {
               <div key={q.id} className={`p-4 rounded-xl border-2 transition-all ${
                 i === currentQuestionIndex ? 'border-indigo-500 bg-indigo-50' : 'border-gray-200 bg-gray-50'
               } ${i < currentQuestionIndex ? 'opacity-50' : ''}`}>
-                <p className="font-semibold text-gray-900 mb-3">
-                  {i + 1}. {q.instruction}
-                </p>
+                <div className="flex items-start justify-between gap-2 mb-3">
+                  <p className="font-semibold text-gray-900">
+                    {i + 1}. {q.instruction}
+                  </p>
+                  {i === currentQuestionIndex && q.type === 'mcq' && (q.options?.length ?? 0) >= 3 && !fiftyFiftyUsed && (
+                    <button
+                      onClick={() => activateFiftyFifty(q.id)}
+                      disabled={usingPowerUp}
+                      title="Remove two wrong options"
+                      className="flex-shrink-0 text-xs font-semibold px-2 py-1 rounded-full border border-yellow-400 text-yellow-700 hover:bg-yellow-50 disabled:opacity-40"
+                    >
+                      ✂️ 50-50
+                    </button>
+                  )}
+                </div>
                 {q.type === 'mcq' && q.options ? (
                   <div className="grid grid-cols-2 gap-2">
-                    {q.options.map((opt) => (
+                    {q.options.filter((opt) => !eliminatedOptions[q.id]?.includes(opt)).map((opt) => (
                       <button
                         key={opt}
                         onClick={() => setAnswers((prev) => ({ ...prev, [q.id]: opt }))}
@@ -781,18 +852,16 @@ export default function DuelPage() {
               )}
 
               {/* Power-up Effects Applied */}
-              {selectedPowerUps.length > 0 && (
+              {(fiftyFiftyUsed || extraTimeUsed) && (
                 <div className="mt-4 bg-blue-50 p-3 rounded-lg border border-blue-300">
-                  <p className="text-xs font-semibold text-blue-700 mb-2">⚡ Power-Ups Applied</p>
+                  <p className="text-xs font-semibold text-blue-700 mb-2">⚡ Power-Ups Used</p>
                   <div className="flex flex-wrap gap-2">
-                    {selectedPowerUps.map(puId => {
-                      const pu = POWER_UPS.find(p => p.id === puId)
-                      return pu ? (
-                        <span key={puId} className="text-xs bg-blue-200 text-blue-900 px-2 py-1 rounded-full font-semibold">
-                          {pu.icon} {pu.name}
-                        </span>
-                      ) : null
-                    })}
+                    {fiftyFiftyUsed && (
+                      <span className="text-xs bg-blue-200 text-blue-900 px-2 py-1 rounded-full font-semibold">✂️ 50-50</span>
+                    )}
+                    {extraTimeUsed && (
+                      <span className="text-xs bg-blue-200 text-blue-900 px-2 py-1 rounded-full font-semibold">⏱️ Extra Time (-10s)</span>
+                    )}
                   </div>
                 </div>
               )}
@@ -803,12 +872,21 @@ export default function DuelPage() {
               {/* Achievement Progress */}
               <div className="card p-5 bg-gradient-to-br from-purple-50 to-pink-50 border-2 border-purple-300">
                 <p className="text-sm font-bold text-gray-900 mb-3">🏅 Achievements</p>
+                {newAchievements.length > 0 && (
+                  <div className="mb-3 space-y-1.5">
+                    {newAchievements.map((ach) => (
+                      <div key={ach.key} className="p-2 rounded-lg bg-purple-600 text-white text-xs font-semibold text-center animate-pulse">
+                        {ach.icon} New! {ach.label}
+                      </div>
+                    ))}
+                  </div>
+                )}
                 <div className="space-y-2">
-                  {ACHIEVEMENTS.slice(0, 3).map(ach => (
-                    <div key={ach.id} className={`p-2 rounded-lg text-center text-xs ${
+                  {duelAchievements.slice(0, 3).map(ach => (
+                    <div key={ach.key} className={`p-2 rounded-lg text-center text-xs ${
                       ach.unlocked ? 'bg-white border border-purple-400' : 'bg-gray-100 opacity-50'
-                    }`}>
-                      <p>{ach.icon} {ach.name}</p>
+                    }`} title={ach.description}>
+                      <p>{ach.icon} {ach.label}</p>
                       {!ach.unlocked && <p className="text-gray-500 mt-0.5">Locked</p>}
                     </div>
                   ))}

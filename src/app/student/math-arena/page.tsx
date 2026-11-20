@@ -2,13 +2,19 @@ import Link from 'next/link'
 import { getAuthUser } from '@/lib/auth'
 import { serverFetch } from '@/lib/serverApi'
 import {
-  ArrowRight, Sparkles, Flame, Coins, Award,
+  ArrowRight, Sparkles, Flame, Coins, Award, PlayCircle, Swords, Target,
 } from 'lucide-react'
 
 interface Progress {
   points: number
   streak: { current: number; longest: number }
   badges: { earned: boolean }[]
+  weakTopics: string[]
+}
+
+interface ContinueActivity {
+  mockTest: { id: string; topics: string[]; mode: string; expiresAt: string } | null
+  duel: { id: string; topics: string[]; mode: string; difficulty: string } | null
 }
 
 const PRIMARY_ROOMS = [
@@ -138,6 +144,11 @@ export default async function MathArenaPage() {
     .then((d) => d.data)
     .catch(() => null)
   const badgeCount = progress?.badges.filter((b) => b.earned).length ?? 0
+  const weakTopics = progress?.weakTopics ?? []
+
+  const continueActivity = await serverFetch<{ success: boolean; data: ContinueActivity }>('/api/progress/continue')
+    .then((d) => d.data)
+    .catch(() => null)
 
   return (
     <div className="fade-in">
@@ -178,6 +189,66 @@ export default async function MathArenaPage() {
           </Link>
         )}
       </div>
+
+      {continueActivity && (continueActivity.mockTest || continueActivity.duel) && (
+        <div className="mb-8">
+          <h2 className="text-lg font-bold text-gray-900 mb-4">Continue where you left off</h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {continueActivity.mockTest && (
+              <Link
+                href={`/student/math-arena/mock-test?resume=${continueActivity.mockTest.id}`}
+                className="flex items-center gap-4 rounded-2xl border border-gray-100 bg-white p-5 shadow-sm hover:shadow-md transition-shadow"
+                style={{ borderLeft: '4px solid #01196F' }}
+              >
+                <PlayCircle className="w-9 h-9 text-[#01196F] flex-shrink-0" />
+                <div className="flex-1 min-w-0">
+                  <p className="font-bold text-gray-900">Mock Test in progress</p>
+                  <p className="text-sm text-gray-500 truncate">{continueActivity.mockTest.topics.join(', ') || 'Weak-areas test'}</p>
+                </div>
+                <ArrowRight className="w-4 h-4 text-gray-300 flex-shrink-0" />
+              </Link>
+            )}
+            {continueActivity.duel && (
+              <Link
+                href={`/student/math-arena/duel?resume=${continueActivity.duel.id}`}
+                className="flex items-center gap-4 rounded-2xl border border-gray-100 bg-white p-5 shadow-sm hover:shadow-md transition-shadow"
+                style={{ borderLeft: '4px solid #DC2626' }}
+              >
+                <Swords className="w-9 h-9 text-[#DC2626] flex-shrink-0" />
+                <div className="flex-1 min-w-0">
+                  <p className="font-bold text-gray-900">AI Duel in progress</p>
+                  <p className="text-sm text-gray-500 truncate">{continueActivity.duel.difficulty} · {continueActivity.duel.topics.join(', ') || 'Weak-areas duel'}</p>
+                </div>
+                <ArrowRight className="w-4 h-4 text-gray-300 flex-shrink-0" />
+              </Link>
+            )}
+          </div>
+        </div>
+      )}
+
+      {weakTopics.length > 0 && (
+        <div className="mb-8">
+          <h2 className="text-lg font-bold text-gray-900 mb-4 flex items-center gap-2">
+            <Target className="w-5 h-5 text-rose-500" /> Recommended for you
+          </h2>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            {weakTopics.map((topic) => (
+              <Link
+                key={topic}
+                href={`/student/math-arena/practice?topic=${encodeURIComponent(topic)}`}
+                className="flex items-center justify-between gap-2 rounded-2xl border border-gray-100 bg-white p-5 shadow-sm hover:shadow-md transition-shadow"
+                style={{ borderLeft: '4px solid #DC2626' }}
+              >
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-rose-500 uppercase tracking-wide">Needs practice</p>
+                  <p className="font-bold text-gray-900 truncate capitalize">{topic}</p>
+                </div>
+                <ArrowRight className="w-4 h-4 text-gray-300 flex-shrink-0" />
+              </Link>
+            ))}
+          </div>
+        </div>
+      )}
 
       <h2 className="text-lg font-bold text-gray-900 mb-4">Explore rooms</h2>
 

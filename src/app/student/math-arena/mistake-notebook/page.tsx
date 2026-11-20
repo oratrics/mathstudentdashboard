@@ -3,14 +3,15 @@
 import { useState, useEffect, useMemo, useCallback } from 'react'
 import Link from 'next/link'
 import {
-  Loader2, CheckCircle2, NotebookPen, Search, Trophy, ArrowRight, RotateCcw, X,
+  Loader2, CheckCircle2, NotebookPen, Search, Trophy, ArrowRight, RotateCcw, X, Layers,
   Hash, PieChart, Sigma, Shapes, Ruler, BarChart3, Dices, BookOpen, type LucideIcon,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import RoughPad from '@/components/math-arena/RoughPad'
 
 interface Mistake {
-  source: 'practice' | 'pyq'
+  source: 'practice' | 'pyq' | 'mocktest' | 'duel'
+  retryable: boolean
   attemptId?: string
   questionId: string
   topic: string
@@ -20,6 +21,16 @@ interface Mistake {
   yourPreviousAnswer: string
   mastered: boolean
   attemptedAt: string
+  /** Only present for non-retryable sources (mocktest/duel) — see worksheet.mistakes.controller.js. */
+  correctAnswer?: string
+  explanation?: string
+}
+
+const SOURCE_LABEL: Record<Mistake['source'], string> = {
+  practice: 'Practice',
+  pyq: 'PYQ',
+  mocktest: 'Mock Test',
+  duel: 'Duel',
 }
 
 interface Category {
@@ -59,6 +70,8 @@ export default function MistakeNotebookPage() {
   const [answer, setAnswer] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [feedback, setFeedback] = useState<Record<string, { isCorrect: boolean; correctAnswer: string; explanation: string }>>({})
+  const [addingCardKey, setAddingCardKey] = useState<string | null>(null)
+  const [addedCardKeys, setAddedCardKeys] = useState<Set<string>>(new Set())
 
   const keyFor = (m: Mistake) => `${m.source}:${m.attemptId ?? ''}:${m.questionId}`
 
@@ -100,6 +113,27 @@ export default function MistakeNotebookPage() {
       toast.error(err instanceof Error ? err.message : 'Something went wrong')
     } finally {
       setSubmitting(false)
+    }
+  }
+
+  /** For practice/pyq (retryable) mistakes, the correct answer only exists client-side after a retry reveals it. */
+  async function addToFlashcard(m: Mistake, key: string, correctAnswer: string, explanation?: string) {
+    setAddingCardKey(key)
+    try {
+      const back = explanation ? `${correctAnswer} — ${explanation}` : correctAnswer
+      const res = await fetch('/api/flashcards', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ front: m.instruction, back, topic: m.topic }),
+      })
+      const json = await res.json()
+      if (!res.ok || !json.success) throw new Error(json.error || 'Could not add to flashcards')
+      setAddedCardKeys((prev) => new Set(prev).add(key))
+      toast.success('Added to Flashcards')
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Something went wrong')
+    } finally {
+      setAddingCardKey(null)
     }
   }
 
@@ -150,7 +184,7 @@ export default function MistakeNotebookPage() {
           <div>
             <p className="text-sm font-semibold text-white/70">Math Arena</p>
             <h1 className="mt-0.5 text-2xl sm:text-3xl font-bold tracking-tight">Mistake Notebook</h1>
-            <p className="mt-1 text-sm text-white/80 max-w-xl">Every wrong answer from Practice and PYQ — retry until it sticks.</p>
+            <p className="mt-1 text-sm text-white/80 max-w-xl">Every wrong answer from Practice, PYQ, Mock Test, and Duel — retry until it sticks.</p>
           </div>
         </div>
       </div>
@@ -163,7 +197,7 @@ export default function MistakeNotebookPage() {
         <div className="card p-14 text-center">
           <NotebookPen className="w-14 h-14 text-gray-200 mx-auto mb-4" />
           <h3 className="font-bold text-gray-600 text-lg">No mistakes to review</h3>
-          <p className="text-gray-400 text-sm mt-1">Nice! Anything you get wrong in Practice or the Question Bank will show up here.</p>
+          <p className="text-gray-400 text-sm mt-1">Nice! Anything you get wrong in Practice, the Question Bank, Mock Test, or Duel will show up here.</p>
         </div>
       ) : (
         <>
@@ -302,7 +336,7 @@ export default function MistakeNotebookPage() {
                               {m.topic}
                             </span>
                             <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full flex-shrink-0 bg-gray-100 text-gray-500">
-                              {m.source === 'pyq' ? 'PYQ' : 'Practice'}
+                              {SOURCE_LABEL[m.source]}
                             </span>
                           </div>
 
@@ -317,7 +351,7 @@ export default function MistakeNotebookPage() {
                             <span className="flex items-center justify-center gap-1 text-xs font-bold text-emerald-700 bg-emerald-50 px-3 py-2 rounded-full whitespace-nowrap">
                               <CheckCircle2 className="w-3.5 h-3.5" /> Mastered
                             </span>
-                          ) : !result ? (
+                          ) : !m.retryable ? null : !result ? (
                             <button
                               onClick={() => { setOpenKey(isOpen ? null : key); setAnswer('') }}
                               className={`inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full text-sm font-semibold whitespace-nowrap border transition-colors ${
@@ -339,6 +373,13 @@ export default function MistakeNotebookPage() {
                           ) : null}
                         </div>
                       </div>
+
+                      {!m.retryable && (
+                        <div className="mt-3 p-3 rounded-lg text-sm bg-gray-50 text-gray-700">
+                          Correct answer: <span className="font-semibold">{m.correctAnswer}</span>
+                          {m.explanation && <p className="text-gray-500 mt-1">{m.explanation}</p>}
+                        </div>
+                      )}
 
                       {isOpen && !result && (
                         <div className="mt-3 flex items-center gap-2">
@@ -381,14 +422,38 @@ export default function MistakeNotebookPage() {
                         </div>
                       )}
 
-                      {!result && (
-                        <Link
-                          href="/student/math-arena/practice"
-                          className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-gray-400 hover:text-indigo-600"
-                        >
-                          Practice this topic more <ArrowRight className="w-3 h-3" />
-                        </Link>
-                      )}
+                      <div className="mt-3 flex items-center gap-4">
+                        {!result && (
+                          <Link
+                            href="/student/math-arena/practice"
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-gray-400 hover:text-indigo-600"
+                          >
+                            Practice this topic more <ArrowRight className="w-3 h-3" />
+                          </Link>
+                        )}
+                        {(() => {
+                          const knownCorrectAnswer = m.retryable ? result?.correctAnswer : m.correctAnswer
+                          const knownExplanation = m.retryable ? result?.explanation : m.explanation
+                          if (!knownCorrectAnswer) return null
+                          if (addedCardKeys.has(key)) {
+                            return (
+                              <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600">
+                                <CheckCircle2 className="w-3 h-3" /> Added to Flashcards
+                              </span>
+                            )
+                          }
+                          return (
+                            <button
+                              onClick={() => addToFlashcard(m, key, knownCorrectAnswer, knownExplanation)}
+                              disabled={addingCardKey === key}
+                              className="inline-flex items-center gap-1 text-xs font-semibold text-gray-400 hover:text-indigo-600 disabled:opacity-50"
+                            >
+                              {addingCardKey === key ? <Loader2 className="w-3 h-3 animate-spin" /> : <Layers className="w-3 h-3" />}
+                              Add to Flashcards
+                            </button>
+                          )
+                        })()}
+                      </div>
                     </div>
                   )
                 })}

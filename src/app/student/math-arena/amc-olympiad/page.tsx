@@ -1,9 +1,9 @@
 'use client'
 
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useEffect } from 'react'
 import {
   Loader2, CheckCircle2, XCircle, ChevronDown, ArrowLeft, ArrowRight, RotateCcw, Sparkles,
-  Trophy, ClipboardList, Puzzle,
+  Trophy, ClipboardList, Puzzle, BadgeCheck,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import RoughPad from '@/components/math-arena/RoughPad'
@@ -165,6 +165,32 @@ export default function AmcOlympiadPage() {
   const [aiScore, setAiScore] = useState(0)
   const [aiMaxScore, setAiMaxScore] = useState(0)
   const [aiResults, setAiResults] = useState<AiResult[]>([])
+
+  // "Does this module have real past-contest questions?" + per-module
+  // mastery, fetched once per track so the browse grid and curriculum tab
+  // can show it up front instead of only after a module is opened.
+  const [coverageByTopic, setCoverageByTopic] = useState<Record<string, number>>({})
+  const [masteryByTopic, setMasteryByTopic] = useState<Record<string, { total: number; correct: number; accuracy: number }>>({})
+
+  useEffect(() => {
+    fetch(`/api/pyq/coverage?exam=${encodeURIComponent(track)}`)
+      .then((r) => r.json())
+      .then((json) => {
+        if (!json.success) return
+        const byTopic: { topic: string; count: number }[] = json.data.byTopic
+        setCoverageByTopic(Object.fromEntries(byTopic.map((t) => [t.topic, t.count])))
+      })
+      .catch(() => {})
+
+    fetch(`/api/pyq/mastery?exam=${encodeURIComponent(track)}`)
+      .then((r) => r.json())
+      .then((json) => {
+        if (!json.success) return
+        const topics: { topic: string; total: number; correct: number; accuracy: number }[] = json.data.topics
+        setMasteryByTopic(Object.fromEntries(topics.map((t) => [t.topic, t])))
+      })
+      .catch(() => {})
+  }, [track])
 
   function backToBrowse() {
     setView('browse')
@@ -333,9 +359,25 @@ export default function AmcOlympiadPage() {
                     <ChevronDown className={`w-5 h-5 text-gray-400 flex-shrink-0 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
                   </button>
                   {isOpen && (
-                    <ul className="px-5 pb-5 pl-[4.5rem] space-y-1.5 list-disc text-base text-gray-700">
-                      {m.points.map((p) => <li key={p}>{p}</li>)}
-                    </ul>
+                    <div className="px-5 pb-5 pl-[4.5rem]">
+                      {masteryByTopic[m.title] && masteryByTopic[m.title].total > 0 && (
+                        <div className="mb-3 max-w-xs">
+                          <div className="flex items-center justify-between text-xs font-semibold text-gray-500 mb-1">
+                            <span>Your mastery</span>
+                            <span>{Math.round(masteryByTopic[m.title].accuracy * 100)}% ({masteryByTopic[m.title].correct}/{masteryByTopic[m.title].total})</span>
+                          </div>
+                          <div className="h-1.5 rounded-full bg-gray-100 overflow-hidden">
+                            <div
+                              className="h-full rounded-full bg-[#0B1F4D]"
+                              style={{ width: `${Math.round(masteryByTopic[m.title].accuracy * 100)}%` }}
+                            />
+                          </div>
+                        </div>
+                      )}
+                      <ul className="space-y-1.5 list-disc text-base text-gray-700">
+                        {m.points.map((p) => <li key={p}>{p}</li>)}
+                      </ul>
+                    </div>
                   )}
                 </div>
               )
@@ -372,7 +414,18 @@ export default function AmcOlympiadPage() {
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="text-base font-bold text-gray-900">{m.title}</p>
-                  <p className="text-sm text-gray-400">{track} practice</p>
+                  <p className="text-sm text-gray-400 flex items-center gap-1.5">
+                    {track} practice
+                    {(coverageByTopic[m.title] ?? 0) > 0 ? (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700">
+                        <BadgeCheck className="w-3 h-3" /> Real questions
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-600">
+                        <Sparkles className="w-3 h-3" /> AI-generated
+                      </span>
+                    )}
+                  </p>
                 </div>
                 <ArrowRight className="w-4 h-4 text-gray-300 flex-shrink-0" />
               </button>

@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react'
 import Image from 'next/image'
-import { Upload, Loader2, ImagePlus, Clock, CheckCircle2, XCircle } from 'lucide-react'
+import { Upload, Loader2, ImagePlus, Clock, CheckCircle2, XCircle, RotateCcw } from 'lucide-react'
 import toast from 'react-hot-toast'
 
 interface UploadedProblem {
@@ -24,6 +24,7 @@ export default function UploadSolvePage() {
   const [uploading, setUploading] = useState(false)
   const [result, setResult] = useState<UploadedProblem | null>(null)
   const [dragActive, setDragActive] = useState(false)
+  const [retryingId, setRetryingId] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   const loadHistory = useCallback(() => {
@@ -54,6 +55,23 @@ export default function UploadSolvePage() {
       toast.error(err instanceof Error ? err.message : 'Something went wrong')
     } finally {
       setUploading(false)
+    }
+  }
+
+  async function retryUpload(id: string) {
+    setRetryingId(id)
+    try {
+      const res = await fetch(`/api/upload-solve/${id}/retry`, { method: 'POST' })
+      const json = await res.json()
+      if (!res.ok || !json.success) throw new Error(json.error || 'Could not solve')
+      toast.success('Solved!')
+      if (result?._id === id) setResult(json.data.problem)
+      loadHistory()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Still could not solve this one')
+      loadHistory()
+    } finally {
+      setRetryingId(null)
     }
   }
 
@@ -135,9 +153,17 @@ export default function UploadSolvePage() {
               {result.status === 'failed' ? (
                 <div className="flex items-start gap-3">
                   <XCircle className="w-6 h-6 text-rose-500 flex-shrink-0 mt-0.5" />
-                  <div>
+                  <div className="flex-1">
                     <p className="text-lg font-bold text-gray-900">Could not solve this one</p>
                     <p className="text-base text-rose-600 mt-1">{result.errorMessage || 'Try a clearer, well-lit photo.'}</p>
+                    <button
+                      onClick={() => retryUpload(result._id)}
+                      disabled={retryingId === result._id}
+                      className="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-gray-200 text-sm font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                    >
+                      {retryingId === result._id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RotateCcw className="w-3.5 h-3.5" />}
+                      Retry — same photo
+                    </button>
                   </div>
                 </div>
               ) : (
@@ -210,7 +236,14 @@ export default function UploadSolvePage() {
                   {h.status === 'solved' ? (
                     <CheckCircle2 className="w-5 h-5 text-emerald-600 flex-shrink-0" />
                   ) : (
-                    <XCircle className="w-5 h-5 text-rose-500 flex-shrink-0" />
+                    <button
+                      onClick={() => retryUpload(h._id)}
+                      disabled={retryingId === h._id}
+                      title="Retry — same photo"
+                      className="flex-shrink-0 p-1.5 rounded-full text-rose-500 hover:bg-rose-50 disabled:opacity-50"
+                    >
+                      {retryingId === h._id ? <Loader2 className="w-5 h-5 animate-spin" /> : <RotateCcw className="w-5 h-5" />}
+                    </button>
                   )}
                 </div>
               ))}

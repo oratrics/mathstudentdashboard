@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import {
   Loader2, CheckCircle2, XCircle, ChevronRight, ArrowLeft, ArrowRight, RotateCcw, Sparkles,
-  Hash, PieChart, Sigma, Shapes, Ruler, BarChart3, Dices, BookOpen, type LucideIcon,
+  Hash, PieChart, Sigma, Shapes, Ruler, BarChart3, Dices, BookOpen, Star, BadgeCheck, type LucideIcon,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import RoughPad from '@/components/math-arena/RoughPad'
@@ -52,6 +52,7 @@ interface PyqQuestion {
   points: number
   attempted: boolean
   lastCorrect: boolean | null
+  bookmarked: boolean
 }
 
 interface AiQuestion {
@@ -120,6 +121,34 @@ export default function QuestionBankPage() {
 
   const currentGrade = GRADE_SYLLABUS.find((g) => g.grade === selectedGrade) ?? GRADE_SYLLABUS[0]
   const currentTopic = currentGrade.topics.find((t) => t.name === selectedTopic) ?? null
+
+  // "Does this topic have real past-exam questions?" for the current grade —
+  // shown in the topic list up front instead of only after opening a module.
+  const [coverageByTopic, setCoverageByTopic] = useState<Record<string, number>>({})
+
+  useEffect(() => {
+    fetch(`/api/pyq/coverage?grade=${encodeURIComponent(currentGrade.label)}`)
+      .then((r) => r.json())
+      .then((json) => {
+        if (!json.success) return
+        const byTopic: { topic: string; count: number }[] = json.data.byTopic
+        setCoverageByTopic(Object.fromEntries(byTopic.map((t) => [t.topic, t.count])))
+      })
+      .catch(() => {})
+  }, [currentGrade.label])
+
+  async function toggleBookmark(q: PyqQuestion) {
+    const next = !q.bookmarked
+    setPyqQuestions((prev) => prev.map((x) => (x.id === q.id ? { ...x, bookmarked: next } : x)))
+    try {
+      const res = await fetch(`/api/pyq/${q.id}/bookmark`, { method: next ? 'POST' : 'DELETE' })
+      const json = await res.json()
+      if (!res.ok || !json.success) throw new Error('Could not update bookmark')
+    } catch {
+      setPyqQuestions((prev) => prev.map((x) => (x.id === q.id ? { ...x, bookmarked: !next } : x)))
+      toast.error('Could not update bookmark')
+    }
+  }
 
   function pickGrade(grade: string) {
     setSelectedGrade(grade)
@@ -283,7 +312,12 @@ export default function QuestionBankPage() {
                       <Icon className="w-5 h-5" />
                     </div>
                     <div className="flex-1 min-w-0">
-                      <div className="text-lg font-bold text-gray-900">{t.name}</div>
+                      <div className="text-lg font-bold text-gray-900 flex items-center gap-1.5">
+                        {t.name}
+                        {(coverageByTopic[t.name] ?? 0) > 0 && (
+                          <BadgeCheck className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+                        )}
+                      </div>
                       <div className="text-sm text-gray-400">
                         {t.modules.length > 0
                           ? `${t.modules.length} module${t.modules.length === 1 ? '' : 's'}`
@@ -391,6 +425,13 @@ export default function QuestionBankPage() {
                           {q.exam} {q.year} · {q.points} pts
                         </p>
                       </div>
+                      <button
+                        onClick={() => toggleBookmark(q)}
+                        title={q.bookmarked ? 'Remove bookmark' : 'Bookmark this question'}
+                        className="flex-shrink-0 text-amber-400 hover:text-amber-500"
+                      >
+                        <Star className={`w-5 h-5 ${q.bookmarked ? 'fill-amber-400' : ''}`} />
+                      </button>
                       {q.attempted && (
                         q.lastCorrect
                           ? <CheckCircle2 className="w-6 h-6 text-emerald-600 flex-shrink-0" />

@@ -139,6 +139,17 @@ export default function PracticePage() {
     }
   }
 
+  // Dashboard's "Recommended for you" rail deep-links here with
+  // ?topic=<weak topic>, so a click jumps straight into practicing it
+  // instead of making the student re-pick the grade/topic themselves.
+  useEffect(() => {
+    const topic = new URLSearchParams(window.location.search).get('topic')
+    if (!topic) return
+    // Deferred a tick so the setState chain inside startPractice isn't
+    // triggered synchronously from within the effect body itself.
+    queueMicrotask(() => startPractice(topic))
+  }, [])
+
   async function submitPractice() {
     if (!attemptId) return
     setSubmitting(true)

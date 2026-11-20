@@ -1,9 +1,9 @@
 'use client'
 
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useEffect } from 'react'
 import {
   Loader2, CheckCircle2, XCircle, ExternalLink, ArrowLeft, ArrowRight, RotateCcw, Sparkles,
-  Globe2, ClipboardList, Puzzle,
+  Globe2, ClipboardList, Puzzle, BadgeCheck,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import RoughPad from '@/components/math-arena/RoughPad'
@@ -115,6 +115,32 @@ export default function ImoKangarooPage() {
   const [aiScore, setAiScore] = useState(0)
   const [aiMaxScore, setAiMaxScore] = useState(0)
   const [aiResults, setAiResults] = useState<AiResult[]>([])
+
+  // "Does this grade have real past-exam questions?" + this student's
+  // mastery per grade, fetched once per track — shown in the grade picker
+  // up front instead of only after they've already opened a grade.
+  const [coverageByGrade, setCoverageByGrade] = useState<Record<string, number>>({})
+  const [masteryByGrade, setMasteryByGrade] = useState<Record<string, { total: number; correct: number; accuracy: number }>>({})
+
+  useEffect(() => {
+    fetch(`/api/pyq/coverage?exam=${encodeURIComponent(track)}&groupBy=grade`)
+      .then((r) => r.json())
+      .then((json) => {
+        if (!json.success) return
+        const byGrade: { grade: string; count: number }[] = json.data.byGrade
+        setCoverageByGrade(Object.fromEntries(byGrade.map((g) => [g.grade, g.count])))
+      })
+      .catch(() => {})
+
+    fetch(`/api/pyq/mastery?exam=${encodeURIComponent(track)}&groupBy=grade`)
+      .then((r) => r.json())
+      .then((json) => {
+        if (!json.success) return
+        const grades: { grade: string; total: number; correct: number; accuracy: number }[] = json.data.grades
+        setMasteryByGrade(Object.fromEntries(grades.map((g) => [g.grade, g])))
+      })
+      .catch(() => {})
+  }, [track])
 
   function backToBrowse() {
     setView('browse')
@@ -313,19 +339,38 @@ export default function ImoKangarooPage() {
             ))}
           </div>
 
-          <div className="flex flex-wrap gap-2 mb-5">
+          <div className="flex flex-wrap gap-2 mb-2">
             {GRADES.map((g) => (
               <button
                 key={g}
                 onClick={() => setGrade(g)}
-                className={`w-11 h-11 rounded-full text-base font-semibold border transition-colors ${
+                className={`relative w-11 h-11 rounded-full text-base font-semibold border transition-colors ${
                   grade === g ? 'border-[#EA580C] bg-[#EA580C]/10 text-[#EA580C]' : 'border-gray-200 text-gray-600 hover:bg-gray-50'
                 }`}
+                title={(coverageByGrade[g] ?? 0) > 0 ? 'Real past-exam questions available' : 'AI-generated practice'}
               >
                 {g}
+                {(coverageByGrade[g] ?? 0) > 0 && (
+                  <BadgeCheck className="w-3.5 h-3.5 text-emerald-600 absolute -top-1 -right-1 bg-white rounded-full" />
+                )}
               </button>
             ))}
           </div>
+          <p className="text-xs text-gray-400 mb-4 flex items-center gap-1">
+            <BadgeCheck className="w-3 h-3 text-emerald-600" /> = real past-exam questions available for that grade
+          </p>
+
+          {masteryByGrade[grade] && masteryByGrade[grade].total > 0 && (
+            <div className="mb-4 max-w-xs">
+              <div className="flex items-center justify-between text-xs font-semibold text-gray-500 mb-1">
+                <span>Your mastery — Grade {grade}</span>
+                <span>{Math.round(masteryByGrade[grade].accuracy * 100)}% ({masteryByGrade[grade].correct}/{masteryByGrade[grade].total})</span>
+              </div>
+              <div className="h-1.5 rounded-full bg-gray-100 overflow-hidden">
+                <div className="h-full rounded-full bg-[#0F766E]" style={{ width: `${Math.round(masteryByGrade[grade].accuracy * 100)}%` }} />
+              </div>
+            </div>
+          )}
 
           <button
             onClick={openGradePractice}
