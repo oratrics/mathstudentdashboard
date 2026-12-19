@@ -160,15 +160,9 @@ export default function DuelPage() {
   const [usingPowerUp, setUsingPowerUp] = useState(false)
   const [combo, setCombo] = useState(0)
   const [multiplier, setMultiplier] = useState(1)
-  const [showIntro, setShowIntro] = useState(true)
 
   const startedAtRef = useRef<number | null>(null)
   const timerIntervalRef = useRef<NodeJS.Timeout | null>(null)
-
-  useEffect(() => {
-    const t = setTimeout(() => setShowIntro(false), 2200)
-    return () => clearTimeout(t)
-  }, [])
 
   useEffect(() => {
     if (stage === 'answering' && startedAtRef.current) {
@@ -377,17 +371,6 @@ export default function DuelPage() {
 
   return (
     <div className="fade-in relative">
-      {showIntro && (
-        <div className="absolute inset-0 z-50 overflow-hidden rounded-3xl flex items-center justify-center bg-white/10 backdrop-blur-sm">
-          {/* eslint-disable-next-line @next/next/no-img-element -- animated WebP; next/image can drop animation frames */}
-          <img
-            src="/math-arena/videos/duel-nobg.webp"
-            alt=""
-            className="relative w-full max-w-xl drop-shadow-2xl"
-          />
-          <p className="absolute bottom-12 inset-x-0 text-center text-white text-lg font-bold tracking-wide animate-pulse drop-shadow-lg">Entering the Arena...</p>
-        </div>
-      )}
       <div className="mb-6 rounded-3xl p-6 sm:p-7 text-white bg-gradient-to-br from-[#01196F] via-[#102a8f] to-[#4F46E5] flex flex-wrap items-center gap-4">
         <Image
           src="/math-arena/icons/3d-icons/sword-clash.png"

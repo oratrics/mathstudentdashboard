@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { getAuthUser } from '@/lib/auth'
 import { serverFetch } from '@/lib/serverApi'
+import ArenaIntro from '@/components/math-arena/ArenaIntro'
 import {
   ArrowRight, Sparkles, Flame, Coins, Award, PlayCircle, Swords, Target,
 } from 'lucide-react'
@@ -152,6 +153,12 @@ export default async function MathArenaPage() {
 
   return (
     <div className="fade-in">
+      <ArenaIntro
+        videoSrc="/math-arena/dashboard-intro/dashboard-intro.webm"
+        kicker={firstName ? `Welcome back, ${firstName}` : 'Welcome back'}
+        title="Math Arena"
+        tagline="Ask doubts. Practice. Duel. Grow your math."
+      />
       <div className="mb-8 rounded-3xl p-7 sm:p-9 text-white bg-gradient-to-br from-[#01196F] via-[#102a8f] to-[#4F46E5] flex flex-wrap items-center gap-6">
         <div className="flex-1 min-w-[200px]">
           <p className="text-sm font-semibold text-white/70">Math Arena</p>
